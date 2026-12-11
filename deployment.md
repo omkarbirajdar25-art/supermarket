@@ -228,4 +228,4 @@ In Vercel **Project → Deployments**, select a previously successful Production
 
 ## GitHub Pages preview
 
-The workflow at .github/workflows/deploy-pages.yml builds the Vite app for the repository path and publishes it to https://omkarbirajdar25-art.github.io/supermarket/ when main is updated. It enables seed mode so the public preview has sample inventory; cart, wishlist, and demo orders remain browser-local. The checkout does not process payments or change inventory. If the first deployment does not start automatically, choose GitHub Actions as the Pages source in repository Settings > Pages.
+The workflow at .github/workflows/deploy-pages.yml builds the Vite app for the repository path and publishes it to https://omkarbirajdar25-art.github.io/supermarket/ when main is updated. It enables seed mode so the public preview has sample inventory; cart, wishlist, and demo orders remain browser-local. The checkout does not process payments or change inventory. The repository Pages source is configured to use GitHub Actions.
