@@ -1,7 +1,7 @@
 
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Bell, CalendarDays, ChartNoAxesColumnIncreasing, ChevronDown, Clock3, Eye, EyeOff, LayoutDashboard, Leaf, Menu, Moon, Package, Plus, Search, Settings as SettingsIcon, ShieldCheck, Sun, TrendingUp, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Baby, Bell, CalendarDays, ChartNoAxesColumnIncreasing, ChevronDown, Clock3, Coffee, Eye, EyeOff, LayoutDashboard, Leaf, Menu, Milk, Moon, Package, Plus, Search, Settings as SettingsIcon, ShieldCheck, ShoppingBasket, Sparkles, Sprout, Sun, Tag, TrendingUp, Truck, UserRound, UsersRound, Wallet, X } from "lucide-react";
 import { appConfig } from "./config/appConfig";
 import { signIn, signOut } from "./services/authService";
 import { productService } from "./services/productService";
@@ -75,10 +75,11 @@ function Reveal({ children, className = "", delay = 0, id }) {
 }
 
 function routeForPath(pathname) {
-  if (pathname === "/" || pathname === "/shop") return "store";
-  if (pathname === "/about") return "landing";
-  if (pathname === "/login") return "login";
-  if (pathname === "/dashboard") return "dashboard";
+  const path = pathname.split("?")[0];
+  if (path === "/" || path === "/about") return "landing";
+  if (path === "/shop") return "store";
+  if (path === "/login") return "login";
+  if (path === "/dashboard") return "dashboard";
   return "not-found";
 }
 
@@ -86,11 +87,17 @@ function App() {
   const [screen, setScreen] = useState(() => routeForPath(window.location.pathname) === "dashboard" ? "login" : routeForPath(window.location.pathname));
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || localStorage.getItem("supermart.theme") || "light");
   const [authenticated, setAuthenticated] = useState(false);
+  const [loginRole, setLoginRole] = useState(() => new URLSearchParams(window.location.search).get("role") === "customer" ? "customer" : "admin");
+  const [customerMode, setCustomerMode] = useState("login");
+  const [customerName, setCustomerName] = useState("");
+  const [customerConfirmPassword, setCustomerConfirmPassword] = useState("");
+  const [demoCustomer, setDemoCustomer] = useState(null);
   const [email, setEmail] = useState(() => localStorage.getItem("supermart.rememberedEmail") || "");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
   const [products, setProducts] = useState([]);
+  const [landingProducts, setLandingProducts] = useState([]);
   const [productsLoaded, setProductsLoaded] = useState(false);
   const [productsRevision, setProductsRevision] = useState(0);
   const [productsError, setProductsError] = useState("");
@@ -163,12 +170,14 @@ function App() {
       setProductsError("");
     }
     window.history.pushState({}, "", path);
+    if (path.startsWith("/login")) setLoginRole(new URLSearchParams(path.split("?")[1] || "").get("role") === "customer" ? "customer" : "admin");
     setScreen(routeForPath(path));
   }
 
   useEffect(() => {
     function handlePopState() {
       const route = routeForPath(window.location.pathname);
+      setLoginRole(new URLSearchParams(window.location.search).get("role") === "customer" ? "customer" : "admin");
       if (route === "dashboard" && !authenticated) {
         window.history.replaceState({}, "", "/login");
         setScreen("login");
@@ -222,6 +231,17 @@ function App() {
       });
     return () => { active = false; };
   }, [screen, authenticated, productsRevision]);
+
+  useEffect(() => {
+    if (screen !== "landing") return undefined;
+    let active = true;
+    productService.list().then(records => {
+      if (active && Array.isArray(records)) setLandingProducts(records);
+    }).catch(() => {
+      if (active) setLandingProducts([]);
+    });
+    return () => { active = false; };
+  }, [screen]);
 
   useEffect(() => {
     if (screen !== "dashboard" || !authenticated || activePage !== "Suppliers" || suppliersLoaded) return;
@@ -440,9 +460,33 @@ function App() {
   async function handleLogin(event) {
     event.preventDefault();
     setLoginError("");
+    if (loginRole === "customer") {
+      if (password.length < 8) {
+        setLoginError("Use at least 8 characters for this demo password.");
+        return;
+      }
+      if (customerMode === "register" && password !== customerConfirmPassword) {
+        setLoginError("Your passwords do not match.");
+        return;
+      }
+      if (customerMode === "register" && !customerName.trim()) {
+        setLoginError("Enter your name to continue.");
+        return;
+      }
+      setLoginLoading(true);
+      setDemoCustomer({ name: customerName.trim() || email.trim().split("@")[0], email: email.trim() });
+      window.setTimeout(() => {
+        setLoginLoading(false);
+        setPassword("");
+        setCustomerConfirmPassword("");
+        navigate("/shop");
+      }, 250);
+      return;
+    }
     setLoginLoading(true);
     try {
       await signIn(email, password);
+      setDemoCustomer(null);
       if (rememberMe) localStorage.setItem("supermart.rememberedEmail", email.trim());
       else localStorage.removeItem("supermart.rememberedEmail");
       setAuthenticated(true);
@@ -510,58 +554,77 @@ function App() {
   }
 
   if (screen === "landing") {
+    const landingCategories = [
+      { label: "Fruits & Vegetables", icon: Sprout, tone: "mint" },
+      { label: "Dairy & Bakery", icon: Milk, tone: "cream" },
+      { label: "Rice, Atta & Dal", icon: ShoppingBasket, tone: "peach" },
+      { label: "Snacks & Beverages", icon: Coffee, tone: "lilac" },
+      { label: "Personal care", icon: Sparkles, tone: "blue" },
+      { label: "Baby Care", icon: Baby, tone: "pink" },
+    ];
+    const featuredLandingProducts = landingProducts.filter(product => Number(product.quantity) > 0).slice(0, 4);
     return (
-      <AnimatePresence mode="wait" initial={false}><motion.div key="landing" className="landing-page" variants={pageVariants} initial="hidden" animate="visible" exit="exit">
+      <AnimatePresence mode="wait" initial={false}><motion.div key="landing" className="landing-page grocery-landing-page" variants={pageVariants} initial="hidden" animate="visible" exit="exit">
         <header className="landing-nav">
-          <a className="landing-brand" href="#home"><span className="brand-mark">S</span> SuperMart</a>
-          <nav className={landingMenuOpen ? "landing-menu-open" : ""} aria-label="Main navigation" onClick={() => setLandingMenuOpen(false)}><a href="#home">Home</a><a href="#features">Features</a><a href="#about">About us</a><a href="#contact">Contact</a></nav>
+          <a className="landing-brand" href="#home"><span className="brand-mark"><Leaf size={18}/></span> SuperMart</a>
+          <nav className={landingMenuOpen ? "landing-menu-open" : ""} aria-label="Main navigation" onClick={() => setLandingMenuOpen(false)}><a href="#home">Home</a><a href="#categories">Categories</a><a href="#popular">In your store</a><a href="#about">About us</a></nav>
           <button className="landing-menu-toggle" aria-label="Toggle menu" aria-expanded={landingMenuOpen} onClick={() => setLandingMenuOpen(value => !value)}>{landingMenuOpen ? "Close" : "Menu"}</button>
-          <div className="landing-nav-actions"><ThemeToggle theme={theme} onToggle={toggleTheme}/><motion.button className="landing-login" onClick={() => navigate("/login")} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>Sign in <span aria-hidden="true">→</span></motion.button></div>
+          <div className="landing-nav-actions"><ThemeToggle theme={theme} onToggle={toggleTheme}/><motion.button className="landing-login" onClick={() => navigate("/login?role=customer")} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>Sign in <ArrowRight size={15}/></motion.button></div>
         </header>
         <main id="home">
-          <section className="landing-hero">
+          <section className="landing-hero grocery-landing-hero">
             <div className="hero-copy">
-              <span className="eyebrow"><span className="eyebrow-dot" /> YOUR STORE, IN SYNC</span>
-              <h1>Run Your Store Smarter.<br /><span>Manage Your Inventory Better.</span></h1>
-              <p className="hero-description">Bring products, stock levels, and store activity into one clear view. Spend less time searching for answers and more time running your store.</p>
-              <div className="hero-actions"><motion.button className="primary-cta" onClick={() => navigate("/login")} whileHover={{ y: -3, boxShadow: "0 14px 28px #087f5b30" }} whileTap={{ scale: 0.97 }}>Get started <span aria-hidden="true">→</span></motion.button><a className="secondary-cta" href="#features">Explore features <span aria-hidden="true">↓</span></a></div>
-              <div className="hero-note"><span className="note-check">✓</span> A calm, clear view of your inventory</div>
+              <span className="eyebrow"><span className="eyebrow-dot"/> YOUR NEIGHBOURHOOD GROCERY STORE</span>
+              <h1>Everything You Need,<br/><span>Delivered Fresh.</span></h1>
+              <p className="hero-description">Everyday groceries, pantry staples and little favourites, all in one place. Browse what's in stock and build a basket that fits your home.</p>
+              <div className="hero-actions"><motion.button className="primary-cta" onClick={() => navigate("/login?role=customer")} whileHover={{ y: -3 }} whileTap={{ scale: .97 }}>Start shopping <ArrowRight size={17}/></motion.button><a className="secondary-cta" href="#categories">Explore categories <ArrowRight size={15}/></a></div>
+              <div className="hero-note"><span className="note-check">&#10003;</span> See availability from your store</div>
             </div>
-            <div className="hero-art" aria-label="Illustration of a grocery basket">
-              <div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" />
-              <div className="art-sticker sticker-top">FRESH<br />DAILY</div>
-              <div className="art-plant plant-left">✳</div><div className="art-plant plant-right">✽</div>
-              <div className="produce-card"><span>THIS WEEK</span><strong>In good<br />supply.</strong><div className="produce-bars"><i /><i /><i /><i /><i /><i /><i /></div></div>
-              <div className="grocery-basket"><div className="basket-produce"><span className="produce apple">●</span><span className="produce orange">●</span><span className="produce pear">●</span><span className="produce leafy">✿</span><span className="produce carrot">◢</span><span className="produce bread">▰</span></div><div className="basket-lines"><i /><i /><i /><i /><i /><i /></div><div className="basket-base" /></div>
-              <div className="art-caption"><span className="caption-line" /> A little more order, every day</div>
-              <motion.div className="hero-floating-card hero-stock-card" animate={{ y: [0, -7, 0] }} transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}><span className="floating-card-icon"><Icon name="stock" size={16}/></span><div><small>STOCK HEALTH</small><strong>Clear at a glance</strong></div><span className="floating-status">Ready</span></motion.div>
-              <motion.div className="hero-floating-card hero-supplier-card" animate={{ y: [0, 6, 0] }} transition={{ duration: 5.1, repeat: Infinity, ease: "easeInOut" }}><span className="floating-card-icon gold"><Icon name="suppliers" size={16}/></span><div><small>SUPPLIER DETAILS</small><strong>All in one place</strong></div></motion.div>
+            <div className="hero-art grocery-hero-art" aria-label="Fresh groceries arranged in a basket">
+              <div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-sticker sticker-top">FRESH<br/>FINDS</div>
+              <div className="art-plant plant-left">&#10033;</div><div className="art-plant plant-right">&#10047;</div>
+              <div className="produce-card"><span>GOOD THINGS</span><strong>For your<br/>every day.</strong><div className="produce-bars"><i/><i/><i/><i/><i/><i/><i/></div></div>
+              <div className="grocery-basket"><div className="basket-produce"><span className="produce apple">&#9679;</span><span className="produce orange">&#9679;</span><span className="produce pear">&#9679;</span><span className="produce leafy">&#10047;</span><span className="produce carrot">&#9673;</span><span className="produce bread">&#9632;</span></div><div className="basket-lines"><i/><i/><i/><i/><i/><i/></div><div className="basket-base"/></div>
+              <div className="art-caption"><span className="caption-line"/> A little good in every basket</div>
+              <motion.div className="hero-floating-card hero-stock-card" animate={{ y: [0, -7, 0] }} transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}><span className="floating-card-icon"><Truck size={16}/></span><div><small>SHOP YOUR WAY</small><strong>Build your basket</strong></div><span className="floating-status">Ready</span></motion.div>
+              <motion.div className="hero-floating-card hero-supplier-card" animate={{ y: [0, 6, 0] }} transition={{ duration: 5.1, repeat: Infinity, ease: "easeInOut" }}><span className="floating-card-icon gold"><Tag size={16}/></span><div><small>EVERYDAY VALUE</small><strong>Offers in one place</strong></div></motion.div>
             </div>
           </section>
-          <section id="features" className="feature-section"><div className="section-eyebrow">TOOLS FOR YOUR EVERYDAY</div><h2>Everything your store needs,<br/><span>all in one place.</span></h2><motion.div className="feature-grid" variants={staggerVariants} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.15 }}>{[["box", "Product management", "Keep your catalogue organized with quick search, useful filters, and simple product updates."], ["arrows", "Stock tracking", "See what is moving, catch low stock early, and make stock adjustments with confidence."], ["users", "Supplier directory", "Keep supplier contacts and categories close at hand when it is time to restock."], ["chart", "Clear reports", "Understand your inventory mix, stock levels, and estimated value at a glance."]].map(([icon, title, copy]) => <motion.article key={title} variants={itemVariants} whileHover={{ y: -5, transition: { type: "spring", stiffness: 320, damping: 22 } }}><span className="feature-icon"><Icon name={icon}/></span><h3>{title}</h3><p>{copy}</p></motion.article>)}</motion.div></section>
-          <Reveal className="why-section"><div><span className="section-eyebrow">WHY CHOOSE SUPERMART?</span><h2>Less digging.<br/><span>More confidence.</span></h2></div><div className="why-points"><div><span>01</span><p><strong>Know where things stand</strong>Find product and stock information in one clear workspace.</p></div><div><span>02</span><p><strong>Stay ahead of low stock</strong>Spot items that need attention before the next order.</p></div><div><span>03</span><p><strong>Keep your day moving</strong>Make quick updates without losing track of the details.</p></div></div></Reveal>
-          <Reveal className="benefits-section"><span className="section-eyebrow">INVENTORY, MADE EASIER</span><h2>Useful tools for the details<br/>that keep a store moving.</h2><div className="benefit-pills"><span><Icon name="shield" size={16}/> Clear stock status</span><span><Icon name="search" size={16}/> Quick product lookup</span><span><Icon name="chart" size={16}/> Simple inventory insights</span></div></Reveal>
-          <Reveal className="cta-section"><div><span className="section-eyebrow">READY WHEN YOU ARE</span><h2>Bring a little more clarity<br/>to your store.</h2></div><motion.button className="primary-cta" onClick={() => navigate("/login")} whileHover={{ y: -3 }} whileTap={{ scale: 0.97 }}>Get started <span aria-hidden="true">→</span></motion.button></Reveal>
-          <Reveal className="about-section" id="about"><div><span className="section-eyebrow">ABOUT SUPERMART</span><h2>More clarity for the work<br/>behind every shelf.</h2></div><p>SuperMart brings the essential parts of inventory management into a calm, easy-to-use workspace. Follow products, make stock adjustments, and keep supplier details within reach as your day moves along.</p></Reveal>
-          <footer id="contact" className="landing-footer"><a className="landing-brand" href="#home"><span className="brand-mark">S</span> SuperMart</a><span>Simple tools for the everyday rhythm of your store.</span><a href="/login">Sign in</a><small>Need account help? Contact your store administrator. · © {new Date().getFullYear()} SuperMart Inventory</small></footer>
+          <section className="landing-benefit-row" aria-label="Shopping benefits"><div><span><Sprout size={18}/></span><p><strong>Fresh finds</strong><small>Browse what's in stock</small></p></div><div><span><Wallet size={18}/></span><p><strong>Everyday value</strong><small>Clear prices and totals</small></p></div><div><span><Truck size={18}/></span><p><strong>Convenient shopping</strong><small>Plan your basket with ease</small></p></div><div><span><ShieldCheck size={18}/></span><p><strong>Clear checkout</strong><small>Demo checkout is labelled</small></p></div></section>
+          <Reveal className="landing-category-section" id="categories"><div className="landing-section-heading"><div><span className="section-eyebrow">FIND YOUR EVERYDAY FAVOURITES</span><h2>Shop by category</h2></div><button className="landing-text-link" onClick={() => navigate("/shop")}>View all groceries <ArrowRight size={15}/></button></div><div className="landing-category-grid">{landingCategories.map(({ label, icon: CategoryIcon, tone }) => <motion.button key={label} className={"landing-category-card " + tone} onClick={() => navigate("/shop?category=" + encodeURIComponent(label))} whileHover={{ y: -4 }} whileTap={{ scale: .98 }}><span><CategoryIcon size={23}/></span><strong>{label}</strong><small>Explore aisle <ArrowRight size={13}/></small></motion.button>)}</div></Reveal>
+          <Reveal className="landing-offer-card"><span className="landing-offer-icon"><Tag size={21}/></span><div><span className="section-eyebrow">A LITTLE EXTRA FOR YOUR BASKET</span><h2>Save 10% with SAVE10</h2><p>This demo coupon is for the local shopping preview. No payment or real order is processed.</p></div><motion.button className="primary-cta" onClick={() => navigate("/login?role=customer")} whileHover={{ y: -2 }} whileTap={{ scale: .97 }}>Explore the offer <ArrowRight size={16}/></motion.button></Reveal>
+          <Reveal className="landing-popular-section" id="popular"><div className="landing-section-heading"><div><span className="section-eyebrow">FROM YOUR LIVE CATALOGUE</span><h2>Available in your store</h2><p>Prices and stock shown here come from the connected product inventory.</p></div><button className="landing-text-link" onClick={() => navigate("/shop")}>Shop all <ArrowRight size={15}/></button></div>{featuredLandingProducts.length ? <div className="landing-product-grid">{featuredLandingProducts.map((product, index) => { const ProductIcon = [Sprout, Milk, ShoppingBasket, Coffee][index % 4]; return <motion.article className="landing-product-card" key={product.id} variants={itemVariants} initial="hidden" whileInView="visible" viewport={{ once: true }} transition={{ delay: index * .06 }}><span className={"landing-product-icon product-tone-" + (index % 4)}><ProductIcon size={24}/></span><span className="landing-stock"><i/> {product.quantity} in stock</span><small>{product.category}</small><strong>{product.name}</strong><span className="landing-product-price">&#8377;{Number(product.price).toLocaleString("en-IN")}</span></motion.article>; })}</div> : <div className="landing-catalogue-note"><ShoppingBasket size={19}/><span>Open the store to browse today's catalogue and availability.</span><button onClick={() => navigate("/shop")}>Open store <ArrowRight size={14}/></button></div>}</Reveal>
+          <Reveal className="landing-about-panel" id="about"><div><span className="section-eyebrow">ABOUT SUPERMART</span><h2>Your local store,<br/>a little easier to shop.</h2></div><p>SuperMart brings your store catalogue and inventory into one clear experience. Check product availability, build a basket, and review the total before you continue.</p><div className="landing-demo-note"><ShieldCheck size={17}/><span>Customer sign-in and checkout are a frontend demo until connected to a customer account and payment service.</span></div></Reveal>
+          <footer id="contact" className="landing-footer"><a className="landing-brand" href="#home"><span className="brand-mark"><Leaf size={17}/></span> SuperMart</a><span>Everyday groceries, thoughtfully brought together.</span><div className="landing-footer-links"><a href="#about">About us</a><a href="/login">Contact store team</a><a href="#privacy">Privacy</a></div><small id="privacy">Preview privacy: basket, wishlist and demo orders stay in this browser. Do not enter sensitive details. No payment is processed. &#169; {new Date().getFullYear()} SuperMart</small></footer>
         </main>
       </motion.div></AnimatePresence>
     );
   }
 
   if (screen === "store") {
-    return <Storefront theme={theme} onToggleTheme={toggleTheme} onAdminLogin={() => navigate("/login")} />;
+    return <Storefront theme={theme} onToggleTheme={toggleTheme} customerProfile={demoCustomer} onCustomerSignOut={() => { setDemoCustomer(null); navigate("/"); }} onAdminLogin={() => navigate("/login")} />;
   }
 
   if (screen === "login") {
+    const isCustomer = loginRole === "customer";
     return (
       <AnimatePresence mode="wait" initial={false}><motion.main key="login" className="login-page" variants={pageVariants} initial="hidden" animate="visible" exit="exit">
-        <section className="login-aside"><button className="login-back" onClick={() => navigate("/")}>← <span>Back to home</span></button><a className="landing-brand" href="/"><span className="brand-mark">S</span> SuperMart</a><ThemeToggle theme={theme} onToggle={toggleTheme}/><div className="login-aside-copy"><span className="eyebrow"><span className="eyebrow-dot" /> STORE MANAGEMENT</span><h1>Good to see<br />you <span>again.</span></h1><p>Sign in to pick up where your store left off.</p></div><div className="aside-bottom">A clearer day starts with a clearer view.</div></section>
-        <section className="login-main"><div className="login-card"><span className="login-kicker">WELCOME BACK</span><h2>Sign in to SuperMart</h2><p className="login-intro">Use your account details to continue.</p>
-          <form onSubmit={handleLogin} className="login-form"><label htmlFor="login-email">Email address</label><input id="login-email" type="email" autoComplete="username" placeholder="you@yourstore.com" value={email} onChange={e => setEmail(e.target.value)} required /><label htmlFor="login-password">Password</label><div className="password-field"><input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required /><button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"}><Icon name={showPassword ? "eyeOff" : "eye"}/></button></div><div className="login-options"><label><input type="checkbox" checked={rememberMe} onChange={event => setRememberMe(event.target.checked)}/> Remember me</label><button type="button" onClick={() => setLoginError("Password resets are handled by your store administrator. Please contact them for help.")}>Forgot password?</button></div>{loginError && <p className="login-error" role="alert">{loginError}</p>}<button className="login-submit" type="submit" disabled={loginLoading}>{loginLoading ? <><span className="button-spinner"/> Signing in…</> : <>Sign in <span aria-hidden="true">→</span></>}</button></form>
-          {appConfig.useSeedData ? <div className="demo-credentials"><span className="demo-label">LOCAL DEMO LOGIN</span><p><span>Email</span><code>admin@supermart.com</code></p><p><span>Password</span><code>Admin@123</code></p></div> : <p className="backend-login-note">Sign in using an account configured by your backend.</p>}
-          <button className="login-home-link" onClick={() => navigate("/")}>← Back to welcome page</button>
-        </div><div className="login-copyright">SUPERMART INVENTORY <span>·</span> SIMPLE TOOLS FOR YOUR STORE</div></section>
+        <section className="login-aside"><button className="login-back" onClick={() => navigate("/")}>&larr; <span>Back to home</span></button><a className="landing-brand" href="/"><span className="brand-mark"><Leaf size={18}/></span> SuperMart</a><ThemeToggle theme={theme} onToggle={toggleTheme}/><div className="login-aside-copy"><span className="eyebrow"><span className="eyebrow-dot"/> {isCustomer ? "EVERYDAY GROCERY SHOPPING" : "STORE MANAGEMENT"}</span><h1>{isCustomer ? <>Good things<br/>are <span>close by.</span></> : <>Good to see<br/>you <span>again.</span></>}</h1><p>{isCustomer ? "Sign in to explore your local store catalogue." : "Sign in to pick up where your store left off."}</p></div><div className="aside-bottom">{isCustomer ? "Fresh finds for the everyday." : "A clearer day starts with a clearer view."}</div></section>
+        <section className="login-main"><div className="login-card">
+          <div className="login-role-switch" role="group" aria-label="Choose sign-in type"><button type="button" className={!isCustomer ? "selected" : ""} onClick={() => { setLoginRole("admin"); setPassword(""); setCustomerConfirmPassword(""); setLoginError(""); }}>Store team</button><button type="button" className={isCustomer ? "selected" : ""} onClick={() => { setLoginRole("customer"); setPassword(""); setLoginError(""); }}>Customer</button></div>
+          <span className="login-kicker">{isCustomer ? "SHOPPER PREVIEW" : "WELCOME BACK"}</span><h2>{isCustomer ? customerMode === "register" ? "Create a demo profile" : "Welcome to your store" : "Sign in to SuperMart"}</h2><p className="login-intro">{isCustomer ? "Customer accounts are not connected yet. Continue in local demo mode." : "Use your store team account to continue."}</p>
+          <form onSubmit={handleLogin} className="login-form">
+            {isCustomer && customerMode === "register" && <><label htmlFor="customer-name">Your name</label><input id="customer-name" autoComplete="name" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder="Name for this demo" required/></>}
+            <label htmlFor="login-email">{isCustomer ? "Email address" : "Email address"}</label><input id="login-email" type="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={event => setEmail(event.target.value)} required />
+            <label htmlFor="login-password">Password</label><div className="password-field"><input id="login-password" type={showPassword ? "text" : "password"} autoComplete={customerMode === "register" && isCustomer ? "new-password" : "current-password"} minLength={isCustomer ? 8 : undefined} placeholder={isCustomer ? "Demo only - do not use a real password" : "Enter your password"} value={password} onChange={event => setPassword(event.target.value)} required /><button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"}><Icon name={showPassword ? "eyeOff" : "eye"}/></button></div>
+            {isCustomer && customerMode === "register" && <><label htmlFor="customer-confirm-password">Confirm password</label><input id="customer-confirm-password" type={showPassword ? "text" : "password"} autoComplete="new-password" minLength="8" value={customerConfirmPassword} onChange={event => setCustomerConfirmPassword(event.target.value)} required/></>}
+            {!isCustomer && <div className="login-options"><label><input type="checkbox" checked={rememberMe} onChange={event => setRememberMe(event.target.checked)}/> Remember me</label><button type="button" onClick={() => setLoginError("Password resets are handled by your store administrator. Please contact them for help.")}>Forgot password?</button></div>}
+            {loginError && <p className="login-error" role="alert">{loginError}</p>}
+            <button className="login-submit" type="submit" disabled={loginLoading}>{loginLoading ? <><span className="button-spinner"/> Continuing...</> : isCustomer ? customerMode === "register" ? <>Create demo profile <ArrowRight size={16}/></> : <>Continue to shop <ArrowRight size={16}/></> : <>Sign in <ArrowRight size={16}/></>}</button>
+          </form>
+          {isCustomer ? <><div className="demo-credentials customer-demo-note"><span className="demo-label">LOCAL DEMO ONLY</span><p>No customer account or password is created or sent to a server. Use a throwaway password; this preview session resets when refreshed.</p></div><button className="login-mode-toggle" type="button" onClick={() => { setCustomerMode(customerMode === "register" ? "login" : "register"); setCustomerConfirmPassword(""); setLoginError(""); }}>{customerMode === "register" ? "Already browsing? Continue as a demo shopper" : "New shopper? Create a demo profile"}</button></> : <>{appConfig.useSeedData ? <div className="demo-credentials"><span className="demo-label">LOCAL ADMIN DEMO LOGIN</span><p><span>Email</span><code>admin@supermart.com</code></p><p><span>Password</span><code>Admin@123</code></p></div> : <p className="backend-login-note">Sign in using an account configured by your backend.</p>}<button className="login-mode-toggle" type="button" onClick={() => navigate("/login?role=customer")}>Shopping instead? Open customer preview</button></>}
+          <button className="login-home-link" onClick={() => navigate("/")}>&larr; Back to welcome page</button>
+        </div><div className="login-copyright">SUPERMART INVENTORY <span>&middot;</span> SIMPLE TOOLS FOR YOUR STORE</div></section>
       </motion.main></AnimatePresence>
     );
   }
