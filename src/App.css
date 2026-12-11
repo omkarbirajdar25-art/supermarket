@@ -928,7 +928,7 @@ button { transition: background-color .18s ease, color .18s ease, border-color .
 .sidebar-collapsed .collapse-toggle { position: absolute; top: 33px; right: 7px; transform: rotate(180deg); }
 .sidebar-collapsed .navigation { margin-top: 4px; }
 .sidebar-collapsed .nav-item { justify-content: center; padding-inline: 8px; }
-.main-content { max-width: 1600px; padding: 30px clamp(22px, 3vw, 46px) 50px; }
+.main-content { max-width: none; min-width: 0; padding: 24px clamp(20px, 1.6vw, 32px) 40px; }
 .top-header { min-height: 66px; margin-bottom: 27px; }
 .top-header h1 { color: var(--forest); font-size: 25px; letter-spacing: -.04em; }
 .top-header p { font-size: 12px; }
