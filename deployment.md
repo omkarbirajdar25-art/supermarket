@@ -2,7 +2,7 @@
 
 ## 1. Project overview
 
-This repository contains a client-rendered inventory management interface: a public landing page, sign-in page, and inventory dashboard. The current frontend supports product search, filters, statistics, and local CRUD in seed mode. There is no deployed backend, database, or production identity provider included.
+This repository contains a client-rendered SuperMart grocery storefront and inventory dashboard. The customer storefront reads the same product service as the admin dashboard and provides a stock-limited basket, local wishlist, coupon and delivery calculations, and a clearly labelled demo checkout with local order tracking. The admin frontend supports product search, filters, statistics, inventory changes, supplier management, and reports. The repository does not include a deployed backend, database, customer account service, or payment provider.
 
 ## 2. Technology stack and detected versions
 
@@ -24,7 +24,7 @@ This repository contains a client-rendered inventory management interface: a pub
 ## 4. Project folder structure
 
 ```text
-supermarket-react/
+./
 ├── public/                 # favicon and static public assets
 ├── src/
 │   ├── components/         # shared error boundary
@@ -45,14 +45,13 @@ supermarket-react/
 └── vite.config.js
 ```
 
-The Vite application is nested in the parent `Supermarket-Inventory` folder. Set Vercel's Root Directory to `supermarket-react` when importing the parent GitHub repository.
+The Vite application is at the root of this GitHub repository. Set Vercel's Root Directory to `.` (the repository root).
 
 ## 5. Installation instructions
 
-From the repository parent in PowerShell:
+From the repository root in PowerShell:
 
 ```powershell
-cd .\supermarket-react
 Copy-Item .env.example .env.local
 npm.cmd ci
 ```
@@ -100,7 +99,7 @@ The current expected backend contract is:
 - Return JSON errors as `{ "message": "Human-readable explanation" }`; use HTTP 401 for expired/invalid sessions.
 - Configure backend CORS to allow the exact Vercel production and preview origins, and allow `Authorization` and `Content-Type` headers as applicable. The browser cannot fix a server CORS policy.
 
-The shared API client sets JSON headers, leaves `FormData` boundaries to the browser, applies request timeouts, handles JSON/text responses, and presents network/HTTP errors in the UI. Add future endpoint paths in `apiEndpoints.js` and service methods alongside the existing ones. Suppliers are read-only in this frontend; supplier creation/editing requires adding API and UI methods.
+The shared API client sets JSON headers, leaves `FormData` boundaries to the browser, applies request timeouts, handles JSON/text responses, and presents network/HTTP errors in the UI. Add future endpoint paths in `apiEndpoints.js` and service methods alongside the existing ones. Supplier create/edit/delete is supported in seed mode and stored in browser `localStorage`; API mode remains read-only until the backend provides supplier write endpoints.
 
 ## 10. Production build instructions
 
@@ -120,7 +119,7 @@ Vite writes the static production site to `dist/`. Preview the compiled output a
 
 ## 12. GitHub repository setup
 
-The current project is in a subfolder of `Supermarket-Inventory`. Confirm the intended repository root before initializing Git. If the parent folder is already a Git repository, keep it and commit the `supermarket-react` folder as a subproject. Otherwise, initialize Git from the parent so it includes this folder and any other intended project files.
+The current project lives at this repository root. Keep the existing Git repository and its history when making updates.
 
 ## 13. Pushing the project to GitHub
 
@@ -143,7 +142,7 @@ In Vercel, import the GitHub repository and grant access to the selected reposit
 
 ## 15. Configuring Vercel project settings
 
-Set **Root Directory** to `supermarket-react` (if the repository root is the parent directory). Use these values:
+Set **Root Directory** to `.` (the repository root). Use these values:
 
 - Framework preset: **Vite** (or Other if Vite is not detected).
 - Install command: `npm ci`.
@@ -172,7 +171,7 @@ In Vercel **Project → Settings → Domains**, add the domain and follow the di
 ## 20. Troubleshooting common deployment errors
 
 - **PowerShell says scripts are disabled:** run `npm.cmd ...` (for example, `npm.cmd start`) rather than changing system execution policy.
-- **Build cannot find `package.json`:** set Vercel Root Directory to `supermarket-react`.
+- **Build cannot find `package.json`:** set Vercel Root Directory to `.` (the repository root).
 - **Output directory not found:** use build command `npm run build` and output `dist`.
 - **Node engine mismatch:** select Node 22.x or later in Vercel.
 - **Direct nested URL returns 404:** ensure the included `vercel.json` is in the Vercel project root and redeploy.
@@ -213,7 +212,7 @@ In Vercel **Project → Deployments**, select a previously successful Production
 
 ## Audit findings and deployment status
 
-- **Framework and routing:** React 19 + Vite 8 SPA. Client routes are `/`, `/login`, and `/dashboard`; dashboard navigation includes Dashboard, Products, low-stock management, Suppliers, and Reports. A custom in-app 404 catches unknown paths. Vercel rewrite supports direct requests and refresh.
+- **Framework and routing:** React 19 + Vite 8 SPA. Client routes include `/` and `/shop` for the customer storefront, `/about` for the inventory introduction page, `/login`, and `/dashboard`; dashboard navigation includes Dashboard, Products, low-stock management, Suppliers, and Reports. A custom in-app 404 catches unknown paths. Vercel rewrite supports direct requests and refresh.
 - **Languages and styling:** JavaScript/JSX, CSS, HTML. No UI or routing framework.
 - **API and environment:** No API existed in the original application. A centralized fetch client, endpoint map, auth/product services, and `.env.example` now support future backend integration.
 - **Authentication:** Original demo-only front-end credential check was moved into the seed auth service. Seed credentials remain client-visible by design. This must not be treated as secure authentication.
@@ -221,6 +220,7 @@ In Vercel **Project → Deployments**, select a previously successful Production
 - **Deployment:** Vite static output; no SSR or server routes. `vercel.json` provides the SPA rewrite.
 - **Dependencies:** Versions in lockfile resolve successfully. `npm audit --offline --audit-level=moderate` reported 0 vulnerabilities. No package upgrades or additions were required for the implementation.
 - **Quality checks run:** `npm run lint` and `npm run build` both pass. `npm audit --offline` passes. Browser automation is not configured in this repository; interactions are described in section 18 for manual verification.
-- **Remaining integration work:** A real API, production authentication/session behavior, backend CORS, and real-data testing require the user's backend service and credentials. Until then, deploy with seed mode enabled.
+- **Customer-commerce limits:** Customer cart, wishlist, demo orders, and demo delivery details are stored only in the current browser. The checkout is explicitly a preview: no payment or order is sent, and inventory is not decremented. Customer sign-in, saved addresses, order history across devices, category/offer management, and payment require backend endpoints and customer identity support. Categories without products in the connected inventory appear as coming soon.
+- **Remaining integration work:** A real API, production authentication/session behavior, customer order and payment APIs, backend CORS, and real-data testing require the user's backend service and credentials. Until then, deploy with seed mode enabled and treat checkout as a demo.
 
 **Assessment: READY WITH MINOR WARNINGS** for Vercel as a seed-data frontend. A production business deployment that handles real inventory requires a backend and real authentication first.

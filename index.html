@@ -7,6 +7,12 @@
     <meta name="theme-color" content="#fbfaf6" />
     <meta name="description" content="A clear, simple way to manage supermarket products and stock." />
     <title>SuperMart — Store inventory, in sync</title>
+    <script>
+      try {
+        const savedTheme = localStorage.getItem("supermart.theme");
+        if (savedTheme === "dark" || savedTheme === "light") document.documentElement.dataset.theme = savedTheme;
+      } catch { /* Continue with the default theme if storage is unavailable. */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>

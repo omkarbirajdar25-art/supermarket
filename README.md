@@ -5,7 +5,6 @@ A React and Vite single-page frontend for supermarket inventory. See [deployment
 ## Quick start (PowerShell)
 
 ```powershell
-cd .\supermarket-react
 Copy-Item .env.example .env.local
 npm.cmd ci
 npm.cmd start

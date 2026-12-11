@@ -1,21 +1,82 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Bell, CalendarDays, ChartNoAxesColumnIncreasing, ChevronDown, Clock3, Eye, EyeOff, LayoutDashboard, Leaf, Menu, Moon, Package, Plus, Search, Settings as SettingsIcon, ShieldCheck, Sun, TrendingUp, UserRound, UsersRound, X } from "lucide-react";
 import { appConfig } from "./config/appConfig";
 import { signIn, signOut } from "./services/authService";
 import { productService } from "./services/productService";
 import { supplierService } from "./services/supplierService";
+import Storefront from "./components/Storefront.jsx";
 import "./App.css";
 
+const InventoryAnalytics = lazy(() => import("./components/InventoryAnalytics.jsx"));
+
 const menuItems = [
-  { name: "Dashboard", icon: "▦" },
-  { name: "Products", icon: "▣" },
-  { name: "Stock Management", icon: "⇄" },
-  { name: "Suppliers", icon: "♧" },
-  { name: "Reports", icon: "▤" }
+  { name: "Dashboard", icon: "dashboard" },
+  { name: "Products", icon: "products" },
+  { name: "Stock Management", icon: "stock" },
+  { name: "Suppliers", icon: "suppliers" },
+  { name: "Reports", icon: "reports" },
+  { name: "Settings", icon: "settings" }
 ];
 
+function Icon({ name, size = 18 }) {
+  const iconMap = {
+    dashboard: LayoutDashboard, products: Package, stock: ArrowLeftRight,
+    suppliers: UsersRound, reports: ChartNoAxesColumnIncreasing, settings: SettingsIcon,
+    search: Search, plus: Plus, arrow: ArrowRight, leaf: Leaf, shield: ShieldCheck,
+    clock: Clock3, close: X, sun: Sun, moon: Moon, bell: Bell,
+    calendar: CalendarDays, chevron: ChevronDown, eye: Eye, eyeOff: EyeOff,
+    user: UserRound, trend: TrendingUp, up: ArrowUpRight, down: ArrowDownRight,
+    box: Package, arrows: ArrowLeftRight, users: UsersRound, chart: ChartNoAxesColumnIncreasing
+  };
+  const IconComponent = iconMap[name] || LayoutDashboard;
+  return <IconComponent aria-hidden="true" size={size} strokeWidth={1.8}/>;
+}
+
+function AnimatedValue({ value, currency = false }) {
+  const reduceMotion = useReducedMotion();
+  const [display, setDisplay] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? value : 0);
+  useEffect(() => {
+    if (reduceMotion) {
+      const frame = requestAnimationFrame(() => setDisplay(value));
+      return () => cancelAnimationFrame(frame);
+    }
+    const duration = 650;
+    const start = performance.now();
+    let frame;
+    const tick = now => {
+      const progress = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(value * eased));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, reduceMotion]);
+  return <>{currency ? "₹" : ""}{display.toLocaleString("en-IN")}</>;
+}
+
+const pageVariants = {
+  hidden: { opacity: 0, y: 12 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } },
+  exit: { opacity: 0, y: -8, transition: { duration: 0.18 } }
+};
+const staggerVariants = { hidden: {}, visible: { transition: { staggerChildren: 0.07 } } };
+const itemVariants = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0, transition: { duration: 0.38 } } };
+
+function ThemeToggle({ theme, onToggle }) {
+  return <motion.button className="theme-toggle" type="button" aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} onClick={onToggle} whileHover={{ scale: 1.07 }} whileTap={{ scale: 0.93 }}><AnimatePresence mode="wait" initial={false}><motion.span key={theme} initial={{ opacity: 0, rotate: -60, scale: 0.7 }} animate={{ opacity: 1, rotate: 0, scale: 1 }} exit={{ opacity: 0, rotate: 60, scale: 0.7 }} transition={{ duration: 0.18 }}><Icon name={theme === "dark" ? "sun" : "moon"}/></motion.span></AnimatePresence></motion.button>;
+}
+
+function Reveal({ children, className = "", delay = 0, id }) {
+  const reduceMotion = useReducedMotion();
+  return <motion.div id={id} className={className} variants={itemVariants} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.16 }} transition={{ delay, duration: reduceMotion ? 0 : 0.38 }}>{children}</motion.div>;
+}
+
 function routeForPath(pathname) {
-  if (pathname === "/") return "landing";
+  if (pathname === "/" || pathname === "/shop") return "store";
+  if (pathname === "/about") return "landing";
   if (pathname === "/login") return "login";
   if (pathname === "/dashboard") return "dashboard";
   return "not-found";
@@ -23,8 +84,9 @@ function routeForPath(pathname) {
 
 function App() {
   const [screen, setScreen] = useState(() => routeForPath(window.location.pathname) === "dashboard" ? "login" : routeForPath(window.location.pathname));
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || localStorage.getItem("supermart.theme") || "light");
   const [authenticated, setAuthenticated] = useState(false);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => localStorage.getItem("supermart.rememberedEmail") || "");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
@@ -43,9 +105,33 @@ function App() {
   const [category, setCategory] = useState("All Categories");
   const [stockFilter, setStockFilter] = useState("All Stock Status");
   const [showModal, setShowModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [mobileMenu, setMobileMenu] = useState(false);
-
+  const [collapsedSidebar, setCollapsedSidebar] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem("supermart.rememberedEmail")));
+  const [stockProductId, setStockProductId] = useState("");
+  const [stockQuantity, setStockQuantity] = useState("");
+  const [stockDate, setStockDate] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10));
+  const [stockDirection, setStockDirection] = useState("in");
+  const [stockError, setStockError] = useState("");
+  const [stockSaving, setStockSaving] = useState(false);
+  const [stockActivity, setStockActivity] = useState([]);
+  const [supplierSearch, setSupplierSearch] = useState("");
+  const [supplierModalOpen, setSupplierModalOpen] = useState(false);
+  const [supplierEditingId, setSupplierEditingId] = useState(null);
+  const [supplierSaving, setSupplierSaving] = useState(false);
+  const [supplierFormError, setSupplierFormError] = useState("");
+  const [supplierDeleteTarget, setSupplierDeleteTarget] = useState(null);
+  const [supplierForm, setSupplierForm] = useState({ name: "", category: "", contact: "", email: "", phone: "", status: "Active" });
+  const [landingMenuOpen, setLandingMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [stockHistorySearch, setStockHistorySearch] = useState("");
+  const [stockFromDate, setStockFromDate] = useState("");
+  const [stockToDate, setStockToDate] = useState("");
+  const [sortBy, setSortBy] = useState("name");
   const [form, setForm] = useState({
     name: "",
     category: "Grocery",
@@ -61,6 +147,15 @@ function App() {
     "Personal Care",
     "Snacks"
   ];
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("supermart.theme", theme);
+  }, [theme]);
+
+  function toggleTheme() {
+    setTheme(current => current === "dark" ? "light" : "dark");
+  }
 
   function navigate(path) {
     if (path === "/dashboard") {
@@ -94,6 +189,15 @@ function App() {
       window.history.replaceState({}, "", "/login");
     }
   }, [authenticated]);
+
+  useEffect(() => {
+    if (!showModal && !deleteTarget && !supplierModalOpen && !supplierDeleteTarget) return undefined;
+    function closeOnEscape(event) {
+      if (event.key === "Escape") { setShowModal(false); setDeleteTarget(null); setSupplierModalOpen(false); setSupplierDeleteTarget(null); }
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [showModal, deleteTarget, supplierModalOpen, supplierDeleteTarget]);
 
   useEffect(() => {
     if (screen !== "dashboard" || !authenticated) return;
@@ -156,7 +260,7 @@ function App() {
   );
 
   const filteredProducts = useMemo(() => {
-    return products.filter(product => {
+    const filtered = products.filter(product => {
       const matchesSearch =
         product.name.toLowerCase().includes(search.toLowerCase()) ||
         String(product.id).includes(search);
@@ -175,7 +279,19 @@ function App() {
       const matchesStockPage = activePage !== "Stock Management" || product.quantity <= 10;
       return matchesSearch && matchesCategory && matchesStock && matchesStockPage;
     });
-  }, [products, search, category, stockFilter, activePage]);
+    return filtered.sort((a, b) => {
+      if (sortBy === "price-low") return a.price - b.price;
+      if (sortBy === "price-high") return b.price - a.price;
+      if (sortBy === "quantity-low") return a.quantity - b.quantity;
+      if (sortBy === "quantity-high") return b.quantity - a.quantity;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }, [products, search, category, stockFilter, activePage, sortBy]);
+
+  const filteredStockActivity = stockActivity.filter(item => {
+    const queryMatches = `${item.name} ${item.direction}`.toLowerCase().includes(stockHistorySearch.toLowerCase());
+    return queryMatches && (!stockFromDate || item.dateValue >= stockFromDate) && (!stockToDate || item.dateValue <= stockToDate);
+  });
 
   const categorySummary = useMemo(() => {
     const totals = new Map();
@@ -252,18 +368,61 @@ function App() {
     }
   }
 
-  async function deleteProduct(id) {
-    const confirmed = window.confirm(
-      "Are you sure you want to delete this product?"
-    );
+  function deleteProduct(id) {
+    setDeleteTarget(products.find(product => product.id === id) || null);
+  }
 
-    if (!confirmed) return;
+  async function confirmDeleteProduct() {
+    if (!deleteTarget) return;
     setProductsError("");
     try {
-      await productService.remove(id);
-      setProducts(previous => previous.filter(product => product.id !== id));
+      await productService.remove(deleteTarget.id);
+      setProducts(previous => previous.filter(product => product.id !== deleteTarget.id));
+      setDeleteTarget(null);
     } catch (error) {
       setProductsError(error.message);
+    }
+  }
+
+  function openSupplierModal(supplier = null) {
+    setSupplierFormError("");
+    setSupplierEditingId(supplier?.id ?? null);
+    setSupplierForm(supplier ? {
+      name: supplier.name || "", category: supplier.category || "", contact: supplier.contact || "",
+      email: supplier.email || "", phone: supplier.phone || "", status: supplier.status || "Active"
+    } : { name: "", category: "", contact: "", email: "", phone: "", status: "Active" });
+    setSupplierModalOpen(true);
+  }
+
+  async function handleSupplierSubmit(event) {
+    event.preventDefault();
+    setSupplierFormError("");
+    setSupplierSaving(true);
+    const supplierData = Object.fromEntries(Object.entries(supplierForm).map(([key, value]) => [key, value.trim()]));
+    try {
+      const saved = supplierEditingId !== null
+        ? await supplierService.update(supplierEditingId, supplierData)
+        : await supplierService.create(supplierData);
+      setSuppliers(current => supplierEditingId !== null
+        ? current.map(item => item.id === supplierEditingId ? saved : item)
+        : [...current, saved]);
+      setSupplierModalOpen(false);
+    } catch (error) {
+      setSupplierFormError(error.message);
+    } finally {
+      setSupplierSaving(false);
+    }
+  }
+
+  async function confirmDeleteSupplier() {
+    if (!supplierDeleteTarget) return;
+    try {
+      await supplierService.remove(supplierDeleteTarget.id);
+      setSuppliers(current => current.filter(item => item.id !== supplierDeleteTarget.id));
+      setSupplierDeleteTarget(null);
+    } catch (error) {
+      setSuppliersError(error.message);
+      setSupplierDeleteTarget(null);
     }
   }
 
@@ -284,6 +443,8 @@ function App() {
     setLoginLoading(true);
     try {
       await signIn(email, password);
+      if (rememberMe) localStorage.setItem("supermart.rememberedEmail", email.trim());
+      else localStorage.removeItem("supermart.rememberedEmail");
       setAuthenticated(true);
       navigate("/dashboard");
     } catch (error) {
@@ -299,21 +460,71 @@ function App() {
     navigate("/");
   }
 
+  async function handleStockAdjustment(event) {
+    event.preventDefault();
+    setStockError("");
+    const product = products.find(item => String(item.id) === stockProductId);
+    const quantity = Number(stockQuantity);
+    if (!product || !Number.isInteger(quantity) || quantity <= 0) {
+      setStockError("Choose a product and enter a whole number greater than zero.");
+      return;
+    }
+    if (stockDirection === "out" && quantity > product.quantity) {
+      setStockError("There isn’t enough stock for that adjustment.");
+      return;
+    }
+    setStockSaving(true);
+    try {
+      const updated = await productService.update(product.id, {
+        name: product.name,
+        category: product.category,
+        price: product.price,
+        quantity: product.quantity + (stockDirection === "in" ? quantity : -quantity)
+      });
+      setProducts(current => current.map(item => item.id === product.id ? updated : item));
+      setStockActivity(current => [{
+        id: `${Date.now()}-${product.id}`,
+        name: product.name,
+        direction: stockDirection,
+        quantity,
+        dateValue: stockDate,
+        date: new Date(`${stockDate}T${new Date().toTimeString().slice(0, 8)}`).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })
+      }, ...current].slice(0, 8));
+      setStockQuantity("");
+    } catch (error) {
+      setStockError(error.message);
+    } finally {
+      setStockSaving(false);
+    }
+  }
+
+  function exportReport() {
+    const rows = [["Category", "Products", "Units in stock", "Inventory value"], ...categorySummary.map(item => [item.name, item.count, item.units, item.value])];
+    const csv = rows.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "supermart-inventory-report.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (screen === "landing") {
     return (
-      <div className="landing-page">
+      <AnimatePresence mode="wait" initial={false}><motion.div key="landing" className="landing-page" variants={pageVariants} initial="hidden" animate="visible" exit="exit">
         <header className="landing-nav">
           <a className="landing-brand" href="#home"><span className="brand-mark">S</span> SuperMart</a>
-          <nav aria-label="Main navigation"><a href="#features">Features</a><a href="#about">About</a></nav>
-          <button className="landing-login" onClick={() => navigate("/login")}>Sign in <span aria-hidden="true">→</span></button>
+          <nav className={landingMenuOpen ? "landing-menu-open" : ""} aria-label="Main navigation" onClick={() => setLandingMenuOpen(false)}><a href="#home">Home</a><a href="#features">Features</a><a href="#about">About us</a><a href="#contact">Contact</a></nav>
+          <button className="landing-menu-toggle" aria-label="Toggle menu" aria-expanded={landingMenuOpen} onClick={() => setLandingMenuOpen(value => !value)}>{landingMenuOpen ? "Close" : "Menu"}</button>
+          <div className="landing-nav-actions"><ThemeToggle theme={theme} onToggle={toggleTheme}/><motion.button className="landing-login" onClick={() => navigate("/login")} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>Sign in <span aria-hidden="true">→</span></motion.button></div>
         </header>
         <main id="home">
           <section className="landing-hero">
             <div className="hero-copy">
               <span className="eyebrow"><span className="eyebrow-dot" /> YOUR STORE, IN SYNC</span>
-              <h1>Run your store.<br /><span>Know your stock.</span></h1>
-              <p className="hero-description">A clearer way to manage the everyday. Keep products, stock levels, and store activity organized in one simple place.</p>
-              <div className="hero-actions"><button className="primary-cta" onClick={() => navigate("/login")}>Open your dashboard <span aria-hidden="true">→</span></button><a className="secondary-cta" href="#features">Explore features <span aria-hidden="true">↓</span></a></div>
+              <h1>Run Your Store Smarter.<br /><span>Manage Your Inventory Better.</span></h1>
+              <p className="hero-description">Bring products, stock levels, and store activity into one clear view. Spend less time searching for answers and more time running your store.</p>
+              <div className="hero-actions"><motion.button className="primary-cta" onClick={() => navigate("/login")} whileHover={{ y: -3, boxShadow: "0 14px 28px #087f5b30" }} whileTap={{ scale: 0.97 }}>Get started <span aria-hidden="true">→</span></motion.button><a className="secondary-cta" href="#features">Explore features <span aria-hidden="true">↓</span></a></div>
               <div className="hero-note"><span className="note-check">✓</span> A calm, clear view of your inventory</div>
             </div>
             <div className="hero-art" aria-label="Illustration of a grocery basket">
@@ -323,57 +534,71 @@ function App() {
               <div className="produce-card"><span>THIS WEEK</span><strong>In good<br />supply.</strong><div className="produce-bars"><i /><i /><i /><i /><i /><i /><i /></div></div>
               <div className="grocery-basket"><div className="basket-produce"><span className="produce apple">●</span><span className="produce orange">●</span><span className="produce pear">●</span><span className="produce leafy">✿</span><span className="produce carrot">◢</span><span className="produce bread">▰</span></div><div className="basket-lines"><i /><i /><i /><i /><i /><i /></div><div className="basket-base" /></div>
               <div className="art-caption"><span className="caption-line" /> A little more order, every day</div>
+              <motion.div className="hero-floating-card hero-stock-card" animate={{ y: [0, -7, 0] }} transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}><span className="floating-card-icon"><Icon name="stock" size={16}/></span><div><small>STOCK HEALTH</small><strong>Clear at a glance</strong></div><span className="floating-status">Ready</span></motion.div>
+              <motion.div className="hero-floating-card hero-supplier-card" animate={{ y: [0, 6, 0] }} transition={{ duration: 5.1, repeat: Infinity, ease: "easeInOut" }}><span className="floating-card-icon gold"><Icon name="suppliers" size={16}/></span><div><small>SUPPLIER DETAILS</small><strong>All in one place</strong></div></motion.div>
             </div>
           </section>
-          <section id="features" className="feature-strip"><div><span className="feature-number">01</span><h3>See the whole picture</h3><p>At-a-glance stock and inventory value.</p></div><div><span className="feature-number">02</span><h3>Find what you need</h3><p>Search and filter your product list.</p></div><div><span className="feature-number">03</span><h3>Stay a step ahead</h3><p>Spot low stock before it slows you down.</p></div></section>
-          <section id="about" className="landing-footer"><span>SUPERMART INVENTORY</span><span>Made for the everyday rhythm of your store.</span><button onClick={() => navigate("/login")}>Sign in to continue →</button></section>
+          <section id="features" className="feature-section"><div className="section-eyebrow">TOOLS FOR YOUR EVERYDAY</div><h2>Everything your store needs,<br/><span>all in one place.</span></h2><motion.div className="feature-grid" variants={staggerVariants} initial="hidden" whileInView="visible" viewport={{ once: true, amount: 0.15 }}>{[["box", "Product management", "Keep your catalogue organized with quick search, useful filters, and simple product updates."], ["arrows", "Stock tracking", "See what is moving, catch low stock early, and make stock adjustments with confidence."], ["users", "Supplier directory", "Keep supplier contacts and categories close at hand when it is time to restock."], ["chart", "Clear reports", "Understand your inventory mix, stock levels, and estimated value at a glance."]].map(([icon, title, copy]) => <motion.article key={title} variants={itemVariants} whileHover={{ y: -5, transition: { type: "spring", stiffness: 320, damping: 22 } }}><span className="feature-icon"><Icon name={icon}/></span><h3>{title}</h3><p>{copy}</p></motion.article>)}</motion.div></section>
+          <Reveal className="why-section"><div><span className="section-eyebrow">WHY CHOOSE SUPERMART?</span><h2>Less digging.<br/><span>More confidence.</span></h2></div><div className="why-points"><div><span>01</span><p><strong>Know where things stand</strong>Find product and stock information in one clear workspace.</p></div><div><span>02</span><p><strong>Stay ahead of low stock</strong>Spot items that need attention before the next order.</p></div><div><span>03</span><p><strong>Keep your day moving</strong>Make quick updates without losing track of the details.</p></div></div></Reveal>
+          <Reveal className="benefits-section"><span className="section-eyebrow">INVENTORY, MADE EASIER</span><h2>Useful tools for the details<br/>that keep a store moving.</h2><div className="benefit-pills"><span><Icon name="shield" size={16}/> Clear stock status</span><span><Icon name="search" size={16}/> Quick product lookup</span><span><Icon name="chart" size={16}/> Simple inventory insights</span></div></Reveal>
+          <Reveal className="cta-section"><div><span className="section-eyebrow">READY WHEN YOU ARE</span><h2>Bring a little more clarity<br/>to your store.</h2></div><motion.button className="primary-cta" onClick={() => navigate("/login")} whileHover={{ y: -3 }} whileTap={{ scale: 0.97 }}>Get started <span aria-hidden="true">→</span></motion.button></Reveal>
+          <Reveal className="about-section" id="about"><div><span className="section-eyebrow">ABOUT SUPERMART</span><h2>More clarity for the work<br/>behind every shelf.</h2></div><p>SuperMart brings the essential parts of inventory management into a calm, easy-to-use workspace. Follow products, make stock adjustments, and keep supplier details within reach as your day moves along.</p></Reveal>
+          <footer id="contact" className="landing-footer"><a className="landing-brand" href="#home"><span className="brand-mark">S</span> SuperMart</a><span>Simple tools for the everyday rhythm of your store.</span><a href="/login">Sign in</a><small>Need account help? Contact your store administrator. · © {new Date().getFullYear()} SuperMart Inventory</small></footer>
         </main>
-      </div>
+      </motion.div></AnimatePresence>
     );
+  }
+
+  if (screen === "store") {
+    return <Storefront theme={theme} onToggleTheme={toggleTheme} onAdminLogin={() => navigate("/login")} />;
   }
 
   if (screen === "login") {
     return (
-      <main className="login-page">
-        <section className="login-aside"><button className="login-back" onClick={() => navigate("/")}>← <span>Back to home</span></button><a className="landing-brand" href="/"><span className="brand-mark">S</span> SuperMart</a><div className="login-aside-copy"><span className="eyebrow"><span className="eyebrow-dot" /> STORE MANAGEMENT</span><h1>Good to see<br />you <span>again.</span></h1><p>Sign in to pick up where your store left off.</p></div><div className="aside-bottom">A clearer day starts with a clearer view.</div></section>
+      <AnimatePresence mode="wait" initial={false}><motion.main key="login" className="login-page" variants={pageVariants} initial="hidden" animate="visible" exit="exit">
+        <section className="login-aside"><button className="login-back" onClick={() => navigate("/")}>← <span>Back to home</span></button><a className="landing-brand" href="/"><span className="brand-mark">S</span> SuperMart</a><ThemeToggle theme={theme} onToggle={toggleTheme}/><div className="login-aside-copy"><span className="eyebrow"><span className="eyebrow-dot" /> STORE MANAGEMENT</span><h1>Good to see<br />you <span>again.</span></h1><p>Sign in to pick up where your store left off.</p></div><div className="aside-bottom">A clearer day starts with a clearer view.</div></section>
         <section className="login-main"><div className="login-card"><span className="login-kicker">WELCOME BACK</span><h2>Sign in to SuperMart</h2><p className="login-intro">Use your account details to continue.</p>
-          <form onSubmit={handleLogin} className="login-form"><label htmlFor="login-email">Email address</label><input id="login-email" type="email" autoComplete="username" placeholder="you@yourstore.com" value={email} onChange={e => setEmail(e.target.value)} required /><label htmlFor="login-password">Password</label><input id="login-password" type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required />{loginError && <p className="login-error" role="alert">{loginError}</p>}<button className="login-submit" type="submit" disabled={loginLoading}>{loginLoading ? "Signing in…" : "Sign in"}<span aria-hidden="true">→</span></button></form>
+          <form onSubmit={handleLogin} className="login-form"><label htmlFor="login-email">Email address</label><input id="login-email" type="email" autoComplete="username" placeholder="you@yourstore.com" value={email} onChange={e => setEmail(e.target.value)} required /><label htmlFor="login-password">Password</label><div className="password-field"><input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e => setPassword(e.target.value)} required /><button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"}><Icon name={showPassword ? "eyeOff" : "eye"}/></button></div><div className="login-options"><label><input type="checkbox" checked={rememberMe} onChange={event => setRememberMe(event.target.checked)}/> Remember me</label><button type="button" onClick={() => setLoginError("Password resets are handled by your store administrator. Please contact them for help.")}>Forgot password?</button></div>{loginError && <p className="login-error" role="alert">{loginError}</p>}<button className="login-submit" type="submit" disabled={loginLoading}>{loginLoading ? <><span className="button-spinner"/> Signing in…</> : <>Sign in <span aria-hidden="true">→</span></>}</button></form>
           {appConfig.useSeedData ? <div className="demo-credentials"><span className="demo-label">LOCAL DEMO LOGIN</span><p><span>Email</span><code>admin@supermart.com</code></p><p><span>Password</span><code>Admin@123</code></p></div> : <p className="backend-login-note">Sign in using an account configured by your backend.</p>}
           <button className="login-home-link" onClick={() => navigate("/")}>← Back to welcome page</button>
         </div><div className="login-copyright">SUPERMART INVENTORY <span>·</span> SIMPLE TOOLS FOR YOUR STORE</div></section>
-      </main>
+      </motion.main></AnimatePresence>
     );
   }
 
   if (screen === "not-found") {
-    return <main className="not-found-page"><div className="not-found-card"><span className="not-found-code">404</span><span className="eyebrow"><span className="eyebrow-dot" /> WRONG AISLE?</span><h1>This page isn’t on our shelves.</h1><p>The address may be mistyped, or the page may have moved. Let’s get you back to the store.</p><div className="not-found-actions"><button className="primary-cta" onClick={() => navigate("/")}>Go to homepage <span aria-hidden="true">→</span></button><button className="secondary-cta" onClick={() => window.history.back()}>Go back <span aria-hidden="true">←</span></button></div></div></main>;
+    return <AnimatePresence mode="wait" initial={false}><motion.main key="not-found" className="not-found-page" variants={pageVariants} initial="hidden" animate="visible" exit="exit"><div className="not-found-card"><span className="not-found-code">404</span><span className="eyebrow"><span className="eyebrow-dot" /> WRONG AISLE?</span><h1>This page isn’t on our shelves.</h1><p>The address may be mistyped, or the page may have moved. Let’s get you back to the store.</p><div className="not-found-actions"><button className="primary-cta" onClick={() => navigate("/")}>Go to homepage <span aria-hidden="true">→</span></button><button className="secondary-cta" onClick={() => window.history.back()}>Go back <span aria-hidden="true">←</span></button></div></div></motion.main></AnimatePresence>;
   }
 
   return (
-    <div className="app-layout">
+    <AnimatePresence mode="wait" initial={false}><motion.div key="dashboard" className={`app-layout ${collapsedSidebar ? "sidebar-collapsed" : ""}`} variants={pageVariants} initial="hidden" animate="visible" exit="exit">
 
       {/* SIDEBAR */}
-      <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
+      <motion.aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`} animate={{ width: collapsedSidebar && window.innerWidth > 760 ? 84 : 260 }} transition={{ type: "spring", stiffness: 250, damping: 28 }}>
         <div className="brand">
-          <span className="brand-icon">🛒</span>
+          <span className="brand-icon"><Icon name="leaf" size={21}/></span>
           <span>SuperMart</span>
+          <button className="collapse-toggle" onClick={() => setCollapsedSidebar(value => !value)} aria-label={collapsedSidebar ? "Expand sidebar" : "Collapse sidebar"}>‹</button>
         </div>
 
         <p className="menu-heading">MAIN MENU</p>
 
         <nav className="navigation">
           {menuItems.map(item => (
-            <button
+            <motion.button
               key={item.name}
               aria-current={activePage === item.name ? "page" : undefined}
               className={`nav-item ${
                 activePage === item.name ? "active" : ""
               }`}
               onClick={() => handleNavigation(item.name)}
+              whileHover={{ x: 3 }}
+              whileTap={{ scale: 0.98 }}
             >
-              <span className="nav-icon">{item.icon}</span>
-              <span>{item.name}</span>
-            </button>
+              <span className="nav-icon"><Icon name={item.icon}/></span>
+              <span className="nav-label">{item.name}</span>
+              {activePage === item.name && <motion.span className="active-indicator" layoutId="active-navigation-indicator" transition={{ type: "spring", stiffness: 340, damping: 28 }}/>}
+            </motion.button>
           ))}
         </nav>
 
@@ -381,7 +606,7 @@ function App() {
           <strong>Inventory System</strong>
           <span>Version 3.0</span>
         </div>
-      </aside>
+      </motion.aside>
 
       {/* MAIN CONTENT */}
       <main className="main-content">
@@ -389,73 +614,88 @@ function App() {
         {/* TOP HEADER */}
         <header className="top-header">
           <div className="header-left">
-            <button
-              className="menu-toggle"
-              onClick={() => setMobileMenu(!mobileMenu)}
-            >
-              ☰
-            </button>
+            <button className="menu-toggle" onClick={() => setMobileMenu(!mobileMenu)} aria-label="Toggle navigation"><Menu size={19}/></button>
 
             <div>
               <h1>{activePage}</h1>
-              <p>Welcome to SuperMart Management System</p>
+              <p>{activePage === "Dashboard" ? "Here’s what’s happening in your store today." : `Manage your store’s ${activePage.toLowerCase()} in one place.`}</p>
             </div>
           </div>
-
-          <button className="admin-profile" onClick={handleSignOut} title="Sign out">
-            <span>👤</span>
-            <span>Admin · Sign out</span>
-            <span className="profile-arrow">⌄</span>
-          </button>
+          <div className="top-header-tools">
+            <label className="global-search"><Icon name="search"/><input aria-label="Search products" placeholder="Search inventory..." value={search} onChange={event => setSearch(event.target.value)}/></label>
+            <span className="current-date"><Icon name="calendar" size={15}/>{new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" }).format(new Date())}</span>
+            <ThemeToggle theme={theme} onToggle={toggleTheme}/>
+            <div className="notification-wrap"><motion.button className="icon-button notification-button" type="button" aria-label={`${products.filter(product => product.quantity <= 10).length} stock alerts`} aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(value => !value)} whileTap={{ scale: 0.92 }}><Icon name="bell"/>{products.some(product => product.quantity <= 10) && <span className="notification-badge">{products.filter(product => product.quantity <= 10).length}</span>}</motion.button><AnimatePresence>{notificationsOpen && <motion.div className="notification-panel" initial={{ opacity: 0, y: -7, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -5 }}><strong>Inventory alerts</strong>{products.filter(product => product.quantity <= 10).slice(0, 5).map(product => <div className="notification-item" key={product.id}><span className="notification-dot"/><span>{product.name}<small>{product.quantity === 0 ? "Out of stock" : `${product.quantity} units remaining`}</small></span></div>)}{!products.some(product => product.quantity <= 10) && <p className="notification-clear">No low stock alerts right now.</p>}</motion.div>}</AnimatePresence></div>
+            <div className="profile-wrap"><motion.button className="admin-profile" type="button" aria-expanded={profileOpen} onClick={() => setProfileOpen(value => !value)} whileTap={{ scale: 0.97 }}><span className="profile-avatar"><Icon name="user" size={17}/></span><span className="profile-name">Admin</span><Icon name="chevron" size={14}/></motion.button><AnimatePresence>{profileOpen && <motion.div className="profile-menu" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }}><strong>Store administrator</strong><button onClick={handleSignOut}>Sign out <Icon name="arrow" size={14}/></button></motion.div>}</AnimatePresence></div>
+          </div>
         </header>
 
         {screen === "dashboard" && authenticated && !productsLoaded && !productsError && <div className="data-notice" role="status"><span className="loading-dot" /> Loading products…</div>}
         {productsError && <div className="data-error" role="alert"><span>{productsError}</span><button onClick={() => { setProductsLoaded(false); setProductsError(""); setProductsRevision(value => value + 1); }}>Retry</button></div>}
 
+        <AnimatePresence mode="wait" initial={false}><motion.div key={activePage} className="dashboard-page" variants={pageVariants} initial="hidden" animate="visible" exit="exit">
         {activePage === "Dashboard" || activePage === "Products" || activePage === "Stock Management" ? (
           <>
             {/* STATISTICS CARDS */}
-            <section className="stats-grid">
+            <motion.section className="stats-grid" variants={staggerVariants} initial="hidden" animate="visible">
 
-              <div className="stat-card">
+              <motion.div className="stat-card" variants={itemVariants} whileHover={{ y: -4 }}>
                 <div className="stat-top">
-                  <span className="stat-icon purple">▣</span>
+                  <span className="stat-icon purple"><Icon name="box"/></span>
                   <span className="stat-label">Total Products</span>
                 </div>
-                <h2>{products.length}</h2>
+                <h2><AnimatedValue value={products.length}/></h2>
                 <p>Products registered</p>
-              </div>
+              </motion.div>
 
-              <div className="stat-card">
+              <motion.div className="stat-card" variants={itemVariants} whileHover={{ y: -4 }}>
                 <div className="stat-top">
-                  <span className="stat-icon blue">▤</span>
+                  <span className="stat-icon blue"><Icon name="arrows"/></span>
                   <span className="stat-label">Total Stock Units</span>
                 </div>
-                <h2>{totalStock.toLocaleString("en-IN")}</h2>
+                <h2><AnimatedValue value={totalStock}/></h2>
                 <p>Available quantity</p>
-              </div>
+              </motion.div>
 
-              <div className="stat-card">
+              <motion.div className="stat-card" variants={itemVariants} whileHover={{ y: -4 }}>
                 <div className="stat-top">
-                  <span className="stat-icon orange">⚠</span>
+                  <span className="stat-icon orange">!</span>
                   <span className="stat-label">Low Stock Items</span>
                 </div>
-                <h2>{lowStock}</h2>
+                <h2><AnimatedValue value={lowStock}/></h2>
                 <p>Needs restocking</p>
-              </div>
+              </motion.div>
 
-              <div className="stat-card">
+              <motion.div className="stat-card" variants={itemVariants} whileHover={{ y: -4 }}>
                 <div className="stat-top">
                   <span className="stat-icon green">₹</span>
                   <span className="stat-label">Inventory Value</span>
                 </div>
                 <h2>
-                  ₹{inventoryValue.toLocaleString("en-IN")}
+                  <AnimatedValue value={inventoryValue} currency/>
                 </h2>
                 <p>Based on purchase price</p>
-              </div>
+              </motion.div>
 
-            </section>
+            </motion.section>
+
+            {activePage === "Dashboard" && <section className="overview-grid">
+              <article className="overview-card category-overview">
+                <div className="overview-heading"><div><span className="section-eyebrow">INVENTORY MIX</span><h2>Stock by category</h2></div><span className="overview-tag">{categorySummary.length} categories</span></div>
+                {categorySummary.length ? <div className="category-bars">{categorySummary.map((item, index) => {
+                  const percent = totalStock ? Math.round(item.units / totalStock * 100) : 0;
+                  return <div className="category-bar-row" key={item.name}><div className="category-label"><span>{item.name}</span><strong>{item.units.toLocaleString("en-IN")} units</strong></div><div className="category-track"><i style={{ width: `${percent}%`, animationDelay: `${index * 70}ms` }}/></div></div>;
+                })}</div> : <div className="report-empty">Add products to see your inventory mix.</div>}
+              </article>
+              <article className="overview-card attention-card"><div className="overview-heading"><div><span className="section-eyebrow">NEEDS ATTENTION</span><h2>Restock soon</h2></div><span className="attention-count">{lowStock}</span></div><div className="attention-list">{products.filter(product => product.quantity <= 10).slice(0, 4).map(product => <div className="attention-row" key={product.id}><span className="attention-dot"/><span>{product.name}</span><strong>{product.quantity} left</strong></div>)}{lowStock === 0 && <div className="attention-empty"><Icon name="shield" size={21}/> Everything is looking well stocked.</div>}</div><button className="text-link" onClick={() => handleNavigation("Stock Management")}>Review stock <Icon name="arrow" size={15}/></button></article>
+            </section>}
+
+            {activePage === "Dashboard" && <Suspense fallback={<div className="analytics-loading">Preparing analytics…</div>}><InventoryAnalytics categorySummary={categorySummary} movements={stockActivity}/></Suspense>}
+
+            {activePage === "Stock Management" && <section className="stock-workspace">
+              <article className="stock-adjust-card"><div className="section-header"><div><span className="section-eyebrow">INVENTORY CONTROL</span><h2>Record a stock movement</h2><p>Apply incoming deliveries or outgoing stock to a product.</p></div></div><div className="stock-tabs"><button className={stockDirection === "in" ? "selected" : ""} onClick={() => setStockDirection("in")} type="button">Stock in</button><button className={stockDirection === "out" ? "selected" : ""} onClick={() => setStockDirection("out")} type="button">Stock out</button></div><form className="stock-form" onSubmit={handleStockAdjustment}><label htmlFor="stock-product">Product</label><select id="stock-product" value={stockProductId} onChange={event => setStockProductId(event.target.value)} required><option value="">Choose a product</option>{products.map(product => <option key={product.id} value={product.id}>{product.name} · {product.quantity} in stock</option>)}</select><label htmlFor="stock-quantity">Quantity</label><input id="stock-quantity" type="number" min="1" step="1" value={stockQuantity} onChange={event => setStockQuantity(event.target.value)} placeholder="Enter units" required/><label htmlFor="stock-date">Transaction date</label><input id="stock-date" type="date" value={stockDate} onChange={event => setStockDate(event.target.value)} required/><p className="stock-hint">{stockDirection === "in" ? "Incoming items will be added to current stock." : "Outgoing items will be deducted from current stock."}</p>{stockError && <p className="login-error" role="alert">{stockError}</p>}<button className="save-button" type="submit" disabled={stockSaving}>{stockSaving ? "Saving movement…" : stockDirection === "in" ? "Record stock in" : "Record stock out"}</button></form></article>
+              <article className="stock-history-card"><div className="overview-heading"><div><span className="section-eyebrow">RECENT ACTIVITY</span><h2>Stock movements</h2></div><span className="overview-tag">This session</span></div><div className="stock-history-filters"><label className="supplier-search"><Icon name="search"/><input aria-label="Search stock movements" placeholder="Search by product" value={stockHistorySearch} onChange={event => setStockHistorySearch(event.target.value)}/></label><label><span>From</span><input aria-label="Filter from date" type="date" value={stockFromDate} onChange={event => setStockFromDate(event.target.value)}/></label><label><span>To</span><input aria-label="Filter to date" type="date" value={stockToDate} onChange={event => setStockToDate(event.target.value)}/></label></div>{filteredStockActivity.length ? <div className="movement-list">{filteredStockActivity.map(item => <div className="movement-row" key={item.id}><span className={`movement-icon ${item.direction}`}><Icon name="arrows" size={17}/></span><div><strong>{item.name}</strong><span>{item.date}</span></div><b className={item.direction}>{item.direction === "in" ? "+" : "−"}{item.quantity}</b></div>)}</div> : <div className="movement-empty"><span className="empty-icon"><Icon name="clock" size={22}/></span><strong>{stockActivity.length ? "No matching movements" : "No movements yet"}</strong><span>{stockActivity.length ? "Adjust the search or date range." : "Stock adjustments recorded in this session will appear here."}</span></div>}</article>
+            </section>}
 
             {/* PRODUCT SECTION */}
             <section className="product-section">
@@ -466,9 +706,9 @@ function App() {
                   <p>{activePage === "Stock Management" ? "Review items that need restocking" : "Manage your supermarket products"}</p>
                 </div>
 
-                <button className="add-button" onClick={openAddModal}>
+                {activePage !== "Stock Management" && <button className="add-button" onClick={openAddModal}>
                   <span>＋</span> Add Product
-                </button>
+                </button>}
               </div>
 
               {/* SEARCH AND FILTER */}
@@ -505,6 +745,9 @@ function App() {
                   <option>In Stock</option>
                   <option>Low Stock</option>
                   <option>Out of Stock</option>
+                </select>
+                <select aria-label="Sort products" value={sortBy} onChange={event => setSortBy(event.target.value)}>
+                  <option value="name">Sort: Name</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="quantity-low">Quantity: low to high</option><option value="quantity-high">Quantity: high to low</option>
                 </select>
 
               </div>
@@ -586,15 +829,18 @@ function App() {
           </>
         ) : activePage === "Suppliers" ? (
           <section className="product-section">
-            <div className="section-header"><div><h2>Suppliers</h2><p>Keep track of the partners who keep your shelves stocked.</p></div><span className="supplier-count">{suppliers.length} suppliers</span></div>
+            <div className="section-header"><div><h2>Suppliers</h2><p>Keep track of the partners who keep your shelves stocked.</p></div><div className="supplier-heading-actions"><span className="supplier-count">{suppliers.length} suppliers</span>{appConfig.useSeedData && <motion.button className="add-button" onClick={() => openSupplierModal()} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}><Icon name="plus" size={15}/> Add supplier</motion.button>}</div></div>
+            <div className="supplier-search"><Icon name="search"/><input aria-label="Search suppliers" placeholder="Search suppliers by name or category" value={supplierSearch} onChange={event => setSupplierSearch(event.target.value)}/></div>
             {suppliersError && <div className="data-error" role="alert"><span>{suppliersError}</span><button onClick={() => { setSuppliersError(""); setSuppliersRevision(value => value + 1); }}>Retry</button></div>}
-            {!suppliersLoaded && !suppliersError ? <div className="data-notice" role="status"><span className="loading-dot" /> Loading suppliers…</div> : suppliers.length === 0 ? <div className="report-empty">No suppliers found.</div> : <div className="supplier-grid">{suppliers.map(supplier => <article className="supplier-card" key={supplier.id}><div className="supplier-card-top"><span className="supplier-avatar">{supplier.name.slice(0, 1)}</span><span className="supplier-status">{supplier.status || "Active"}</span></div><h3>{supplier.name}</h3><p className="supplier-category">{supplier.category}</p><div className="supplier-detail"><span>CONTACT</span><strong>{supplier.contact}</strong></div><a href={`mailto:${supplier.email}`}>{supplier.email}</a><a href={`tel:${supplier.phone.replaceAll(" ", "")}`}>{supplier.phone}</a></article>)}</div>}
+            {!suppliersLoaded && !suppliersError ? <div className="data-notice" role="status"><span className="loading-dot" /> Loading suppliers…</div> : suppliers.filter(supplier => `${supplier.name} ${supplier.category} ${supplier.contact}`.toLowerCase().includes(supplierSearch.toLowerCase())).length === 0 ? <div className="report-empty">No suppliers match your search.</div> : <motion.div className="supplier-grid" variants={staggerVariants} initial="hidden" animate="visible">{suppliers.filter(supplier => `${supplier.name} ${supplier.category} ${supplier.contact}`.toLowerCase().includes(supplierSearch.toLowerCase())).map(supplier => <motion.article className="supplier-card" variants={itemVariants} whileHover={{ y: -4 }} key={supplier.id}><div className="supplier-card-top"><span className="supplier-avatar">{supplier.name.slice(0, 1)}</span><span className="supplier-status">{supplier.status || "Active"}</span></div><h3>{supplier.name}</h3><p className="supplier-category">{supplier.category}</p><div className="supplier-detail"><span>CONTACT</span><strong>{supplier.contact}</strong></div><a href={`mailto:${supplier.email}`}>{supplier.email}</a><a href={`tel:${supplier.phone.replaceAll(" ", "")}`}>{supplier.phone}</a>{appConfig.useSeedData && <div className="supplier-actions"><button className="edit-button" onClick={() => openSupplierModal(supplier)}>Edit</button><button className="delete-button" onClick={() => setSupplierDeleteTarget(supplier)}>Delete</button></div>}</motion.article>)}</motion.div>}
           </section>
         ) : activePage === "Reports" ? (
           <section className="product-section reports-section">
-            <div className="section-header"><div><h2>Inventory Reports</h2><p>A quick breakdown of your current product mix and stock value.</p></div><span className="report-date">CURRENT INVENTORY</span></div>
-            {!productsLoaded && !productsError ? <div className="data-notice" role="status"><span className="loading-dot" /> Preparing report…</div> : products.length === 0 ? <div className="report-empty">There’s no inventory data to report yet. Add products to see a breakdown.</div> : <><div className="report-summary"><div><span>PRODUCTS</span><strong>{products.length}</strong></div><div><span>STOCK UNITS</span><strong>{totalStock.toLocaleString("en-IN")}</strong></div><div><span>LOW STOCK</span><strong>{lowStock}</strong></div><div><span>INVENTORY VALUE</span><strong>₹{inventoryValue.toLocaleString("en-IN")}</strong></div></div><h3 className="report-table-title">By category</h3><div className="table-container"><table><thead><tr><th>Category</th><th>Products</th><th>Units in stock</th><th>Inventory value</th></tr></thead><tbody>{categorySummary.map(item => <tr key={item.name}><td className="product-name">{item.name}</td><td>{item.count}</td><td>{item.units.toLocaleString("en-IN")}</td><td>₹{item.value.toLocaleString("en-IN")}</td></tr>)}</tbody></table></div></>}
+            <div className="section-header"><div><h2>Inventory Reports</h2><p>A quick breakdown of your current product mix and stock value.</p></div><button className="export-button" onClick={exportReport}>Export CSV <Icon name="arrow" size={15}/></button></div>
+            {!productsLoaded && !productsError ? <div className="data-notice" role="status"><span className="loading-dot" /> Preparing report…</div> : products.length === 0 ? <div className="report-empty">There’s no inventory data to report yet. Add products to see a breakdown.</div> : <><div className="report-summary"><div><span>PRODUCTS</span><strong>{products.length}</strong></div><div><span>STOCK UNITS</span><strong>{totalStock.toLocaleString("en-IN")}</strong></div><div><span>LOW STOCK</span><strong>{lowStock}</strong></div><div><span>INVENTORY VALUE</span><strong>₹{inventoryValue.toLocaleString("en-IN")}</strong></div></div><div className="report-chart"><div className="overview-heading"><div><span className="section-eyebrow">INVENTORY VALUE</span><h2>Value by category</h2></div></div><div className="report-bars">{categorySummary.map(item => {const maxValue = Math.max(...categorySummary.map(categoryItem => categoryItem.value), 1); return <div className="report-bar-column" key={item.name}><strong>₹{item.value.toLocaleString("en-IN")}</strong><i style={{height: `${Math.max(8, item.value / maxValue * 100)}%`}}/><span>{item.name}</span></div>;})}</div></div><h3 className="report-table-title">By category</h3><div className="table-container"><table><thead><tr><th>Category</th><th>Products</th><th>Units in stock</th><th>Inventory value</th></tr></thead><tbody>{categorySummary.map(item => <tr key={item.name}><td className="product-name">{item.name}</td><td>{item.count}</td><td>{item.units.toLocaleString("en-IN")}</td><td>₹{item.value.toLocaleString("en-IN")}</td></tr>)}</tbody></table></div></>}
           </section>
+        ) : activePage === "Settings" ? (
+          <section className="product-section settings-page"><div className="section-header"><div><span className="section-eyebrow">PREFERENCES</span><h2>Workspace settings</h2><p>Choose how SuperMart looks on this device.</p></div></div><div className="settings-row"><div className="settings-theme-icon"><Icon name={theme === "dark" ? "moon" : "sun"}/></div><div><strong>Appearance</strong><span>Your theme is saved in this browser and applies across the site.</span></div><ThemeToggle theme={theme} onToggle={toggleTheme}/></div><div className="settings-note"><Icon name="shield" size={17}/> Product and supplier data continue to use your configured data service.</div></section>
         ) : (
           <section className="placeholder-section">
             <div className="placeholder-icon">🚧</div>
@@ -612,16 +858,18 @@ function App() {
           </section>
         )}
 
+        </motion.div></AnimatePresence>
       </main>
 
       {/* ADD / EDIT PRODUCT MODAL */}
+      <AnimatePresence>
       {showModal && (
-        <div className="modal-overlay">
-          <div className="product-modal">
+        <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowModal(false)}>
+          <motion.div className="product-modal" role="dialog" aria-modal="true" aria-labelledby="product-modal-title" initial={{ opacity: 0, y: 15, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }} transition={{ type: "spring", stiffness: 280, damping: 25 }} onClick={event => event.stopPropagation()}>
 
             <div className="modal-header">
               <div>
-                <h2>
+                <h2 id="product-modal-title">
                   {editingId !== null ? "Edit Product" : "Add New Product"}
                 </h2>
                 <p>Enter your product information below.</p>
@@ -631,7 +879,7 @@ function App() {
                 className="close-button"
                 onClick={() => setShowModal(false)}
               >
-                ×
+                <Icon name="close" size={17}/>
               </button>
             </div>
 
@@ -705,11 +953,18 @@ function App() {
               </div>
             </form>
 
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
 
-    </div>
+      {supplierModalOpen && <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSupplierModalOpen(false)}><motion.div className="product-modal supplier-modal" role="dialog" aria-modal="true" aria-labelledby="supplier-modal-title" initial={{ opacity: 0, y: 15, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.98 }} onClick={event => event.stopPropagation()}><div className="modal-header"><div><h2 id="supplier-modal-title">{supplierEditingId === null ? "Add supplier" : "Edit supplier"}</h2><p>Keep supplier details up to date.</p></div><button className="close-button" type="button" aria-label="Close supplier form" onClick={() => setSupplierModalOpen(false)}><Icon name="close" size={17}/></button></div>{supplierFormError && <p className="login-error" role="alert">{supplierFormError}</p>}<form onSubmit={handleSupplierSubmit}><label htmlFor="supplier-name">Supplier name</label><input id="supplier-name" value={supplierForm.name} onChange={event => setSupplierForm({ ...supplierForm, name: event.target.value })} required/><label htmlFor="supplier-category">Category</label><input id="supplier-category" value={supplierForm.category} onChange={event => setSupplierForm({ ...supplierForm, category: event.target.value })} required/><label htmlFor="supplier-contact">Contact person</label><input id="supplier-contact" value={supplierForm.contact} onChange={event => setSupplierForm({ ...supplierForm, contact: event.target.value })} required/><label htmlFor="supplier-email">Email</label><input id="supplier-email" type="email" value={supplierForm.email} onChange={event => setSupplierForm({ ...supplierForm, email: event.target.value })} required/><label htmlFor="supplier-phone">Phone</label><input id="supplier-phone" type="tel" value={supplierForm.phone} onChange={event => setSupplierForm({ ...supplierForm, phone: event.target.value })} required/><label htmlFor="supplier-status">Status</label><select id="supplier-status" value={supplierForm.status} onChange={event => setSupplierForm({ ...supplierForm, status: event.target.value })}><option>Active</option><option>Inactive</option></select><div className="modal-actions"><button className="cancel-button" type="button" onClick={() => setSupplierModalOpen(false)}>Cancel</button><button className="save-button" type="submit" disabled={supplierSaving}>{supplierSaving ? "Saving…" : supplierEditingId === null ? "Save supplier" : "Update supplier"}</button></div></form></motion.div></motion.div>}
+
+      {supplierDeleteTarget && <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSupplierDeleteTarget(null)}><motion.div className="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="supplier-delete-title" initial={{ opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} onClick={event => event.stopPropagation()}><span className="confirm-icon"><Icon name="close"/></span><h2 id="supplier-delete-title">Delete this supplier?</h2><p><strong>{supplierDeleteTarget.name}</strong> will be removed from this demo supplier list.</p><div className="modal-actions"><button className="cancel-button" onClick={() => setSupplierDeleteTarget(null)}>Keep supplier</button><button className="delete-confirm-button" onClick={confirmDeleteSupplier}>Delete supplier</button></div></motion.div></motion.div>}
+
+      {deleteTarget && <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setDeleteTarget(null)}><motion.div className="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" initial={{ opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} onClick={event => event.stopPropagation()}><span className="confirm-icon"><Icon name="close"/></span><h2 id="delete-title">Delete this product?</h2><p><strong>{deleteTarget.name}</strong> will be removed from your inventory.</p><div className="modal-actions"><button className="cancel-button" onClick={() => setDeleteTarget(null)}>Keep product</button><button className="delete-confirm-button" onClick={confirmDeleteProduct}>Delete product</button></div></motion.div></motion.div>}
+      </AnimatePresence>
+
+    </motion.div></AnimatePresence>
   );
 }
 
