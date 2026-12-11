@@ -224,3 +224,8 @@ In Vercel **Project → Deployments**, select a previously successful Production
 - **Remaining integration work:** A real API, production authentication/session behavior, customer order and payment APIs, backend CORS, and real-data testing require the user's backend service and credentials. Until then, deploy with seed mode enabled and treat checkout as a demo.
 
 **Assessment: READY WITH MINOR WARNINGS** for Vercel as a seed-data frontend. A production business deployment that handles real inventory requires a backend and real authentication first.
+
+
+## GitHub Pages preview
+
+The workflow at .github/workflows/deploy-pages.yml builds the Vite app for the repository path and publishes it to https://omkarbirajdar25-art.github.io/supermarket/ when main is updated. It enables seed mode so the public preview has sample inventory; cart, wishlist, and demo orders remain browser-local. The checkout does not process payments or change inventory. If the first deployment does not start automatically, choose GitHub Actions as the Pages source in repository Settings > Pages.

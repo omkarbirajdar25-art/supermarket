@@ -62,6 +62,8 @@ const pageVariants = {
   visible: { opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } },
   exit: { opacity: 0, y: -8, transition: { duration: 0.18 } }
 };
+const APP_BASE_PATH = import.meta.env.BASE_URL.replace(/\/$/, "");
+const publicPath = path => `${APP_BASE_PATH}${path}` || "/";
 const staggerVariants = { hidden: {}, visible: { transition: { staggerChildren: 0.07 } } };
 const itemVariants = { hidden: { opacity: 0, y: 12 }, visible: { opacity: 1, y: 0, transition: { duration: 0.38 } } };
 
@@ -75,7 +77,10 @@ function Reveal({ children, className = "", delay = 0, id }) {
 }
 
 function routeForPath(pathname) {
-  const path = pathname.split("?")[0];
+  const requestedPath = pathname.split("?")[0];
+  const path = APP_BASE_PATH && requestedPath.startsWith(APP_BASE_PATH)
+    ? requestedPath.slice(APP_BASE_PATH.length) || "/"
+    : requestedPath;
   if (path === "/" || path === "/about") return "landing";
   if (path === "/shop") return "store";
   if (path === "/login") return "login";
@@ -169,7 +174,7 @@ function App() {
       setProductsLoaded(false);
       setProductsError("");
     }
-    window.history.pushState({}, "", path);
+    window.history.pushState({}, "", publicPath(path));
     if (path.startsWith("/login")) setLoginRole(new URLSearchParams(path.split("?")[1] || "").get("role") === "customer" ? "customer" : "admin");
     setScreen(routeForPath(path));
   }
@@ -179,7 +184,7 @@ function App() {
       const route = routeForPath(window.location.pathname);
       setLoginRole(new URLSearchParams(window.location.search).get("role") === "customer" ? "customer" : "admin");
       if (route === "dashboard" && !authenticated) {
-        window.history.replaceState({}, "", "/login");
+        window.history.replaceState({}, "", publicPath("/login"));
         setScreen("login");
       } else {
         if (route === "dashboard") {
@@ -194,8 +199,8 @@ function App() {
   }, [authenticated]);
 
   useEffect(() => {
-    if (window.location.pathname === "/dashboard" && !authenticated) {
-      window.history.replaceState({}, "", "/login");
+    if (routeForPath(window.location.pathname) === "dashboard" && !authenticated) {
+      window.history.replaceState({}, "", publicPath("/login"));
     }
   }, [authenticated]);
 
@@ -595,7 +600,7 @@ function App() {
           <Reveal className="landing-offer-card"><span className="landing-offer-icon"><Tag size={21}/></span><div><span className="section-eyebrow">A LITTLE EXTRA FOR YOUR BASKET</span><h2>Save 10% with SAVE10</h2><p>This demo coupon is for the local shopping preview. No payment or real order is processed.</p></div><motion.button className="primary-cta" onClick={() => navigate("/login?role=customer")} whileHover={{ y: -2 }} whileTap={{ scale: .97 }}>Explore the offer <ArrowRight size={16}/></motion.button></Reveal>
           <Reveal className="landing-popular-section" id="popular"><div className="landing-section-heading"><div><span className="section-eyebrow">FROM YOUR LIVE CATALOGUE</span><h2>Available in your store</h2><p>Prices and stock shown here come from the connected product inventory.</p></div><button className="landing-text-link" onClick={() => navigate("/shop")}>Shop all <ArrowRight size={15}/></button></div>{featuredLandingProducts.length ? <div className="landing-product-grid">{featuredLandingProducts.map((product, index) => { const ProductIcon = [Sprout, Milk, ShoppingBasket, Coffee][index % 4]; return <motion.article className="landing-product-card" key={product.id} variants={itemVariants} initial="hidden" whileInView="visible" viewport={{ once: true }} transition={{ delay: index * .06 }}><span className={"landing-product-icon product-tone-" + (index % 4)}><ProductIcon size={24}/></span><span className="landing-stock"><i/> {product.quantity} in stock</span><small>{product.category}</small><strong>{product.name}</strong><span className="landing-product-price">&#8377;{Number(product.price).toLocaleString("en-IN")}</span></motion.article>; })}</div> : <div className="landing-catalogue-note"><ShoppingBasket size={19}/><span>Open the store to browse today's catalogue and availability.</span><button onClick={() => navigate("/shop")}>Open store <ArrowRight size={14}/></button></div>}</Reveal>
           <Reveal className="landing-about-panel" id="about"><div><span className="section-eyebrow">ABOUT SUPERMART</span><h2>Your local store,<br/>a little easier to shop.</h2></div><p>SuperMart brings your store catalogue and inventory into one clear experience. Check product availability, build a basket, and review the total before you continue.</p><div className="landing-demo-note"><ShieldCheck size={17}/><span>Customer sign-in and checkout are a frontend demo until connected to a customer account and payment service.</span></div></Reveal>
-          <footer id="contact" className="landing-footer"><a className="landing-brand" href="#home"><span className="brand-mark"><Leaf size={17}/></span> SuperMart</a><span>Everyday groceries, thoughtfully brought together.</span><div className="landing-footer-links"><a href="#about">About us</a><a href="/login">Contact store team</a><a href="#privacy">Privacy</a></div><small id="privacy">Preview privacy: basket, wishlist and demo orders stay in this browser. Do not enter sensitive details. No payment is processed. &#169; {new Date().getFullYear()} SuperMart</small></footer>
+          <footer id="contact" className="landing-footer"><a className="landing-brand" href="#home"><span className="brand-mark"><Leaf size={17}/></span> SuperMart</a><span>Everyday groceries, thoughtfully brought together.</span><div className="landing-footer-links"><a href="#about">About us</a><a href={publicPath("/login")}>Contact store team</a><a href="#privacy">Privacy</a></div><small id="privacy">Preview privacy: basket, wishlist and demo orders stay in this browser. Do not enter sensitive details. No payment is processed. &#169; {new Date().getFullYear()} SuperMart</small></footer>
         </main>
       </motion.div></AnimatePresence>
     );
@@ -609,7 +614,7 @@ function App() {
     const isCustomer = loginRole === "customer";
     return (
       <AnimatePresence mode="wait" initial={false}><motion.main key="login" className="login-page" variants={pageVariants} initial="hidden" animate="visible" exit="exit">
-        <section className="login-aside"><button className="login-back" onClick={() => navigate("/")}>&larr; <span>Back to home</span></button><a className="landing-brand" href="/"><span className="brand-mark"><Leaf size={18}/></span> SuperMart</a><ThemeToggle theme={theme} onToggle={toggleTheme}/><div className="login-aside-copy"><span className="eyebrow"><span className="eyebrow-dot"/> {isCustomer ? "EVERYDAY GROCERY SHOPPING" : "STORE MANAGEMENT"}</span><h1>{isCustomer ? <>Good things<br/>are <span>close by.</span></> : <>Good to see<br/>you <span>again.</span></>}</h1><p>{isCustomer ? "Sign in to explore your local store catalogue." : "Sign in to pick up where your store left off."}</p></div><div className="aside-bottom">{isCustomer ? "Fresh finds for the everyday." : "A clearer day starts with a clearer view."}</div></section>
+        <section className="login-aside"><button className="login-back" onClick={() => navigate("/")}>&larr; <span>Back to home</span></button><a className="landing-brand" href={publicPath("/")}><span className="brand-mark"><Leaf size={18}/></span> SuperMart</a><ThemeToggle theme={theme} onToggle={toggleTheme}/><div className="login-aside-copy"><span className="eyebrow"><span className="eyebrow-dot"/> {isCustomer ? "EVERYDAY GROCERY SHOPPING" : "STORE MANAGEMENT"}</span><h1>{isCustomer ? <>Good things<br/>are <span>close by.</span></> : <>Good to see<br/>you <span>again.</span></>}</h1><p>{isCustomer ? "Sign in to explore your local store catalogue." : "Sign in to pick up where your store left off."}</p></div><div className="aside-bottom">{isCustomer ? "Fresh finds for the everyday." : "A clearer day starts with a clearer view."}</div></section>
         <section className="login-main"><div className="login-card">
           <div className="login-role-switch" role="group" aria-label="Choose sign-in type"><button type="button" className={!isCustomer ? "selected" : ""} onClick={() => { setLoginRole("admin"); setPassword(""); setCustomerConfirmPassword(""); setLoginError(""); }}>Store team</button><button type="button" className={isCustomer ? "selected" : ""} onClick={() => { setLoginRole("customer"); setPassword(""); setLoginError(""); }}>Customer</button></div>
           <span className="login-kicker">{isCustomer ? "SHOPPER PREVIEW" : "WELCOME BACK"}</span><h2>{isCustomer ? customerMode === "register" ? "Create a demo profile" : "Welcome to your store" : "Sign in to SuperMart"}</h2><p className="login-intro">{isCustomer ? "Customer accounts are not connected yet. Continue in local demo mode." : "Use your store team account to continue."}</p>
