@@ -6,7 +6,7 @@ import { orderService } from "../services/orderService";
 import { categoryService } from "../services/categoryService";
 import { wishlistService } from "../services/wishlistService";
 import { appConfig } from "../config/appConfig";
-import { getProductPhoto } from "../data/productPhotos";
+import { getProductPhoto, productPlaceholderUrl } from "../data/productPhotos";
 import "./Storefront.css";
 
 const categoryList = [
@@ -45,15 +45,15 @@ const productDiscount = product => Number(product.discountPercent) || (productOr
 const safeRead = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 
 function productImage(product) {
-  return getProductPhoto(product) || "/product-placeholder.svg";
+  return getProductPhoto(product) || productPlaceholderUrl;
 }
 
 function ProductImage({ product, ...props }) {
   const hasPhoto = Boolean(getProductPhoto(product));
   return <img {...props} className={[props.className, hasPhoto ? "" : "is-product-placeholder"].filter(Boolean).join(" ")} src={productImage(product)} alt={props.alt || product.name || "Grocery product"} loading={props.loading || "lazy"} onError={event => {
     event.currentTarget.classList.add("is-product-placeholder");
-    if (!event.currentTarget.src.endsWith("/product-placeholder.svg")) {
-      event.currentTarget.src = "/product-placeholder.svg";
+    if (event.currentTarget.src !== new URL(productPlaceholderUrl, window.location.href).href) {
+      event.currentTarget.src = productPlaceholderUrl;
     }
   }} />;
 }

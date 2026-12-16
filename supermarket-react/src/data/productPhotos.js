@@ -1,13 +1,16 @@
 import productPhotoManifest from "./productPhotoManifest.json";
 
+const assetUrl = path => `${import.meta.env.BASE_URL}${path}`;
+export const productPlaceholderUrl = assetUrl("product-placeholder.svg");
+
 const productPhotoPaths = {
-  apples: "/images/products/apples.jpg",
-  bananas: "/images/products/bananas.jpg",
-  rice: "/images/products/basmati-rice.jpg",
-  spinach: "/images/products/spinach.jpg",
-  milk: "/images/products/toned-milk.jpg",
-  bread: "/images/products/whole-wheat-bread.jpg",
-  tomatoes: "/images/products/tomatoes.jpg",
+  apples: assetUrl("images/products/apples.jpg"),
+  bananas: assetUrl("images/products/bananas.jpg"),
+  rice: assetUrl("images/products/basmati-rice.jpg"),
+  spinach: assetUrl("images/products/spinach.jpg"),
+  milk: assetUrl("images/products/toned-milk.jpg"),
+  bread: assetUrl("images/products/whole-wheat-bread.jpg"),
+  tomatoes: assetUrl("images/products/tomatoes.jpg"),
 };
 
 const productPhotosByName = new Map([
@@ -31,6 +34,6 @@ export function getProductPhoto(product) {
   if (uploadedImage) return uploadedImage;
   const productName = String(product?.name || "").trim();
   const manifestName = Object.keys(productPhotoManifest).find(name => name.toLocaleLowerCase() === productName.toLocaleLowerCase());
-  if (manifestName) return `/images/products/${productPhotoManifest[manifestName]}`;
+  if (manifestName) return assetUrl(`images/products/${productPhotoManifest[manifestName]}`);
   return productPhotosByName.get(productName.toLocaleLowerCase()) || "";
 }

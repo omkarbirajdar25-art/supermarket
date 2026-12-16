@@ -5,7 +5,7 @@ import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Bell, Calenda
 import { appConfig } from "./config/appConfig";
 import { registerCustomer, requestCustomerPasswordReset, signIn, signInCustomer, signInWithGoogle, signOut } from "./services/authService";
 import { productService } from "./services/productService";
-import { getProductPhoto } from "./data/productPhotos";
+import { getProductPhoto, productPlaceholderUrl } from "./data/productPhotos";
 import { supplierService } from "./services/supplierService";
 import { orderService } from "./services/orderService";
 import { customerService } from "./services/customerService";
@@ -46,10 +46,10 @@ function Icon({ name, size = 18 }) {
 
 function InventoryProductImage({ product }) {
   const photo = getProductPhoto(product);
-  const src = photo || "/product-placeholder.svg";
+  const src = photo || productPlaceholderUrl;
   return <img className={`inventory-product-thumb ${photo ? "" : "is-product-placeholder"}`} src={src} alt={product.name} loading="lazy" onError={event => {
     event.currentTarget.classList.add("is-product-placeholder");
-    if (!event.currentTarget.src.endsWith("/product-placeholder.svg")) event.currentTarget.src = "/product-placeholder.svg";
+    if (event.currentTarget.src !== new URL(productPlaceholderUrl, window.location.href).href) event.currentTarget.src = productPlaceholderUrl;
   }} />;
 }
 
