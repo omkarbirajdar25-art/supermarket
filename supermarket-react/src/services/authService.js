@@ -15,6 +15,46 @@ export async function signIn(email, password) {
   return result;
 }
 
+export async function signInWithGoogle(credential) {
+  const result = await apiRequest(apiEndpoints.auth.google, { method: "POST", body: { credential } });
+  if (result?.access) setAccessToken(result.access);
+  return result;
+}
+
+export async function signInCustomer(email, password) {
+  if (appConfig.useSeedData) {
+    if (password.length < 8) throw new Error("Use at least 8 characters for this demo password.");
+    return { user: { name: email.trim().split("@")[0], email: email.trim() }, demo: true };
+  }
+
+  const result = await apiRequest(apiEndpoints.auth.login, {
+    method: "POST",
+    body: { email: email.trim(), password, role: "customer" },
+  });
+  if (result?.accessToken) setAccessToken(result.accessToken);
+  return result;
+}
+
+export async function registerCustomer({ name, email, password }) {
+  if (appConfig.useSeedData) {
+    if (password.length < 8) throw new Error("Use at least 8 characters for this demo password.");
+    return { user: { name: name.trim(), email: email.trim() }, demo: true };
+  }
+
+  const result = await apiRequest(apiEndpoints.auth.register, {
+    method: "POST",
+    body: { name: name.trim(), email: email.trim(), password, role: "customer" },
+  });
+  if (result?.accessToken) setAccessToken(result.accessToken);
+  return result;
+}
+
+export async function requestCustomerPasswordReset(email) {
+  if (appConfig.useSeedData) throw new Error("Demo shopper profiles do not have saved passwords to reset.");
+  const result = await apiRequest(apiEndpoints.auth.resetPassword, { method: "POST", body: { email, role: "customer" } });
+  return result?.message || "If that account exists, password reset instructions have been sent.";
+}
+
 export function signOut() {
   setAccessToken(null);
 }

@@ -1,0 +1,14 @@
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+
+# Local database files and uploaded media
+/Inventory_DB
+/backend/Inventory_DB
+/backend/db.sqlite3
+/backend/media/
+
+# Local archives and generated root-level package metadata
+*.zip
+/package-lock.json

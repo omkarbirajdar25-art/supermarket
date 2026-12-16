@@ -3,11 +3,12 @@ import { appConfig } from "../config/appConfig";
 let accessToken = null;
 
 export class ApiError extends Error {
-  constructor(message, { status = 0, code = "API_ERROR" } = {}) {
+  constructor(message, { status = 0, code = "API_ERROR", endpoint = "" } = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.endpoint = endpoint;
   }
 }
 
@@ -17,6 +18,7 @@ export function setAccessToken(token) {
 }
 
 export async function apiRequest(path, { method = "GET", body, headers = {}, signal } = {}) {
+  const endpoint = `${appConfig.apiBaseUrl}${path}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), appConfig.apiTimeoutMs);
   const abortFromCaller = () => controller.abort();
@@ -29,7 +31,7 @@ export async function apiRequest(path, { method = "GET", body, headers = {}, sig
   }
 
   try {
-    const response = await fetch(`${appConfig.apiBaseUrl}${path}`, {
+    const response = await fetch(endpoint, {
       method,
       headers: requestHeaders,
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
@@ -39,14 +41,14 @@ export async function apiRequest(path, { method = "GET", body, headers = {}, sig
     const contentType = response.headers.get("content-type") || "";
     const payload = contentType.includes("application/json") ? await response.json() : await response.text();
     if (!response.ok) {
-      const message = typeof payload === "object" && payload?.message ? payload.message : `Request failed (${response.status}).`;
-      throw new ApiError(message, { status: response.status, code: response.status === 401 ? "UNAUTHORIZED" : "API_ERROR" });
+      const message = typeof payload === "object" && (payload?.detail || payload?.message) ? payload.detail || payload.message : `Request failed (${response.status}).`;
+      throw new ApiError(`${method} ${endpoint} failed (${response.status}): ${message}`, { status: response.status, code: response.status === 401 ? "UNAUTHORIZED" : "API_ERROR", endpoint });
     }
     return payload;
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (error.name === "AbortError") throw new ApiError("The request timed out or was cancelled. Please try again.", { code: "TIMEOUT" });
-    throw new ApiError("Could not reach the server. Check your connection and backend URL, then try again.", { code: "NETWORK_ERROR" });
+    throw new ApiError(`Could not reach ${endpoint}. Check the API URL and that Django is running.`, { code: "NETWORK_ERROR", endpoint });
   } finally {
     clearTimeout(timeout);
     signal?.removeEventListener("abort", abortFromCaller);

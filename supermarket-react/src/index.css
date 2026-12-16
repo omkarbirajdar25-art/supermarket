@@ -1,7 +1,7 @@
 ﻿:root {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #173b30;
-  background: #fafaf6;
+  color: var(--app-text);
+  background: var(--app-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -20,3 +20,38 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+:root {
+  color-scheme: light;
+  --app-bg: #f5f7f5;
+  --app-surface: #fff;
+  --app-text: #173b30;
+  --app-muted: #74837c;
+  --app-border: #e2e9e4;
+  --app-primary: #176b52;
+  --app-danger: #b7463d;
+  --app-warning: #a66816;
+  --app-success: #16734f;
+  --app-shadow: 0 10px 30px #193c2b0d;
+  --app-radius: 12px;
+  --surface: var(--app-surface); --text: var(--app-text); --border: var(--app-border);
+  --primary: var(--app-primary); --chart-grid: #e6ece8; --chart-text: #718078;
+  --hover-surface: #f1f6f3;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --app-bg: #111a16;
+  --app-surface: #18231e;
+  --app-text: #e4eee8;
+  --app-muted: #a0b2a8;
+  --app-border: #34443b;
+  --app-primary: #53bb8b;
+  --app-danger: #ff8e82;
+  --app-warning: #f4bd65;
+  --app-success: #75d7a6;
+  --app-shadow: 0 12px 34px #00000038;
+  --surface: var(--app-surface); --text: var(--app-text); --border: var(--app-border);
+  --primary: var(--app-primary); --chart-grid: #35463c; --chart-text: #b5c6bc;
+  --hover-surface: #26372e;
+}
+body { background: var(--app-bg); color: var(--app-text); transition: background-color .2s ease, color .2s ease; }

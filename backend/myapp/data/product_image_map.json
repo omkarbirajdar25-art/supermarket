@@ -1,0 +1,250 @@
+{
+  "Apples": {
+    "query": "red apples fresh fruit close up plain simple background",
+    "filename": "apples.webp"
+  },
+  "Bananas": {
+    "query": "ripe bananas fresh fruit bunch simple background",
+    "filename": "bananas.webp"
+  },
+  "Oranges": {
+    "query": "fresh oranges whole and sliced fruit simple background",
+    "filename": "oranges.webp"
+  },
+  "Green Grapes": {
+    "query": "fresh green grapes bunch simple background",
+    "filename": "green-grapes.webp"
+  },
+  "Pomegranate": {
+    "query": "whole pomegranate and seeds fruit simple background",
+    "filename": "pomegranate.webp"
+  },
+  "Tomatoes": {
+    "query": "fresh red tomatoes vegetables simple background",
+    "filename": "tomatoes.webp"
+  },
+  "Potatoes": {
+    "query": "fresh potatoes vegetables simple background",
+    "filename": "potatoes.webp"
+  },
+  "Onions": {
+    "query": "fresh onions vegetables simple background",
+    "filename": "onions.webp"
+  },
+  "Spinach": {
+    "query": "fresh spinach leaves bunch simple background",
+    "filename": "spinach.webp"
+  },
+  "Green Capsicum": {
+    "query": "fresh green capsicum pepper simple background",
+    "filename": "green-capsicum.webp"
+  },
+  "Toned Milk": {
+    "query": "plain milk bottle dairy product no logo simple background",
+    "filename": "toned-milk.webp"
+  },
+  "Plain Curd": {
+    "query": "plain bowl of curd yogurt dairy product simple background",
+    "filename": "plain-curd.webp"
+  },
+  "Salted Butter": {
+    "query": "butter dairy",
+    "filename": "salted-butter.webp"
+  },
+  "Paneer": {
+    "query": "paneer cheese",
+    "filename": "paneer.webp"
+  },
+  "Cheddar Cheese Slices": {
+    "query": "cheese slices dairy product simple background",
+    "filename": "cheddar-cheese-slices.webp"
+  },
+  "Whole Wheat Bread": {
+    "query": "sliced whole wheat bread loaf simple background",
+    "filename": "whole-wheat-bread.webp"
+  },
+  "Burger Buns": {
+    "query": "plain burger buns bakery product simple background",
+    "filename": "burger-buns.webp"
+  },
+  "Plain Croissant": {
+    "query": "plain butter croissants bakery simple background",
+    "filename": "plain-croissant.webp"
+  },
+  "Rusk Toast": {
+    "query": "rusk toast",
+    "filename": "rusk-toast.webp"
+  },
+  "Multigrain Bread": {
+    "query": "multigrain bread slices loaf",
+    "filename": "multigrain-bread.webp"
+  },
+  "Basmati Rice": {
+    "query": "basmati rice grains in bowl simple background",
+    "filename": "basmati-rice.webp"
+  },
+  "Wheat Flour": {
+    "query": "wheat flour in bowl grains simple background",
+    "filename": "wheat-flour.webp"
+  },
+  "Toor Dal": {
+    "query": "toor dal lentils in bowl simple background",
+    "filename": "toor-dal.webp"
+  },
+  "Sunflower Cooking Oil": {
+    "query": "plain bottle of sunflower cooking oil no logo simple background",
+    "filename": "sunflower-cooking-oil.webp"
+  },
+  "White Sugar": {
+    "query": "white sugar in bowl simple background",
+    "filename": "white-sugar.webp"
+  },
+  "Salted Potato Chips": {
+    "query": "plain salted potato chips crisps",
+    "filename": "salted-potato-chips.webp"
+  },
+  "Roasted Peanuts": {
+    "query": "roasted peanuts in bowl snack simple background",
+    "filename": "roasted-peanuts.webp"
+  },
+  "Oat Cookies": {
+    "query": "oat cookies stack bakery snack simple background",
+    "filename": "oat-cookies.webp"
+  },
+  "Masala Snack Mix": {
+    "query": "namkeen snack mix",
+    "filename": "masala-snack-mix.webp"
+  },
+  "Dark Chocolate Bar": {
+    "query": "dark chocolate bar pieces simple background",
+    "filename": "dark-chocolate-bar.webp"
+  },
+  "Orange Fruit Drink": {
+    "query": "orange fruit drink glass juice",
+    "filename": "orange-fruit-drink.webp"
+  },
+  "Green Tea Bags": {
+    "query": "green tea leaves and tea cup simple background",
+    "filename": "green-tea-bags.webp"
+  },
+  "Ground Coffee": {
+    "query": "ground coffee beans and coffee cup simple background",
+    "filename": "ground-coffee.webp"
+  },
+  "Sparkling Water": {
+    "query": "clear sparkling water glass bottle no logo simple background",
+    "filename": "sparkling-water.webp"
+  },
+  "Mango Juice": {
+    "query": "mango juice glass and fruit simple background",
+    "filename": "mango-juice.webp"
+  },
+  "Herbal Hand Wash": {
+    "query": "plain liquid hand wash bottle no logo simple background",
+    "filename": "herbal-hand-wash.webp"
+  },
+  "Daily Shampoo": {
+    "query": "plain shampoo bottle no logo simple background",
+    "filename": "daily-shampoo.webp"
+  },
+  "Bathing Soap": {
+    "query": "plain bathing soap bars no brand logo simple background",
+    "filename": "bathing-soap.webp"
+  },
+  "Soft Toothbrush": {
+    "query": "plain toothbrush product no brand logo simple background",
+    "filename": "soft-toothbrush.webp"
+  },
+  "Moisturizing Lotion": {
+    "query": "plain moisturizer lotion bottle no logo simple background",
+    "filename": "moisturizing-lotion.webp"
+  },
+  "India Gate Basmati Rice 5kg": {
+    "query": "basmati rice grains in bowl simple background",
+    "filename": "basmati-rice.webp"
+  },
+  "Amul Taaza Toned Milk 1L": {
+    "query": "plain milk bottle dairy product no logo simple background",
+    "filename": "toned-milk.webp"
+  },
+  "Harvest Gold Brown Bread": {
+    "query": "sliced whole wheat bread loaf simple background",
+    "filename": "harvest-gold-brown-bread.webp"
+  },
+  "Kashmiri Red Apples 1kg": {
+    "query": "red apples fresh fruit close up plain simple background",
+    "filename": "kashmiri-red-apples-1kg.webp"
+  },
+  "Dove Cream Beauty Soap (Pack of 3)": {
+    "query": "plain bathing soap bars no brand logo simple background",
+    "filename": "bathing-soap.webp"
+  },
+  "Fortune Sunlite Sunflower Oil 1L": {
+    "query": "plain bottle of sunflower cooking oil no logo simple background",
+    "filename": "fortune-sunlite-sunflower-oil-1l.webp"
+  },
+  "Farm Fresh White Eggs 12pcs": {
+    "query": "white chicken eggs in carton",
+    "filename": "farm-fresh-white-eggs-12pcs.webp"
+  },
+  "Britannia Good Day Butter Cookies": {
+    "query": "plain butter cookies biscuits",
+    "filename": "britannia-good-day-butter-cookies.webp"
+  },
+  "Aashirvaad Shudh Chakki Atta 5kg": {
+    "query": "wheat flour in bowl grains simple background",
+    "filename": "wheat-flour.webp"
+  },
+  "Organic Roma Tomatoes 1kg": {
+    "query": "fresh red tomatoes vegetables simple background",
+    "filename": "tomatoes.webp"
+  },
+  "Fresh Red Onions 2kg": {
+    "query": "fresh onions vegetables simple background",
+    "filename": "onions.webp"
+  },
+  "Tropicana 100% Orange Juice 1L": {
+    "query": "glass orange juice drink",
+    "filename": "tropicana-100-orange-juice-1l.webp"
+  },
+  "Tata Tea Gold Leaf 500g": {
+    "query": "green tea leaves and tea cup simple background",
+    "filename": "green-tea-bags.webp"
+  },
+  "Amul Malai Paneer 200g": {
+    "query": "paneer cubes dairy food simple background",
+    "filename": "paneer.webp"
+  },
+  "Cavendish Bananas (6 pcs)": {
+    "query": "ripe bananas fresh fruit bunch simple background",
+    "filename": "bananas.webp"
+  },
+  "Surf Excel Easy Wash Detergent 1.5kg": {
+    "query": "laundry detergent",
+    "filename": "surf-excel-easy-wash-detergent-1-5kg.webp"
+  },
+  "Lizol Disinfectant Surface Cleaner 1L": {
+    "query": "surface cleaner",
+    "filename": "lizol-disinfectant-surface-cleaner-1l.webp"
+  },
+  "Origami Kitchen Towel Rolls (4 Pack)": {
+    "query": "paper towel roll kitchen",
+    "filename": "origami-kitchen-towel-rolls-4-pack.webp"
+  },
+  "McCain French Fries Classic 750g": {
+    "query": "potato french fries",
+    "filename": "mccain-french-fries-classic-750g.webp"
+  },
+  "Pampers Soft Care Baby Wipes (72 pcs)": {
+    "query": "baby wipes",
+    "filename": "pampers-soft-care-baby-wipes-72-pcs.webp"
+  },
+  "Nivea Soft Light Moisturizer 200ml": {
+    "query": "moisturizer cream",
+    "filename": "moisturizing-lotion.webp"
+  },
+  "Lay's Classic Salted Chips Party Pack": {
+    "query": "plain salted potato chips crisps",
+    "filename": "salted-potato-chips.webp"
+  }
+}
