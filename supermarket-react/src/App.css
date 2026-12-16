@@ -956,6 +956,9 @@ button.notification-item:hover { background: var(--hover-surface); }
 .login-divider::before, .login-divider::after { content: ""; flex: 1; height: 1px; background: #e5eae5; }
 #google-signin-button { display: flex; justify-content: center; width: 100%; min-height: 42px; }
 .google-login-error { width: 100%; margin: 0; }
+.customer-google-card { justify-items: stretch; margin-top: 20px; padding: 13px 14px; border: 1px solid #dce8df; border-radius: 9px; background: #f3f8f4; }
+.customer-google-card .demo-label { color: #638873; font-size: 10px; font-weight: 750; letter-spacing: 1px; }
+.google-login-hint { margin: 0; color: #78887d; font-size: 11px; line-height: 1.45; }
 .backend-login-note { width: 100%; padding: 13px 14px; border: 1px solid #e4eae4; border-radius: 9px; background: #f6f8f5; }
 .customer-demo-note { width: 100%; }
 .login-mode-toggle { display: block; width: 100%; margin-top: 18px; padding: 4px; border: 0; background: transparent; color: #176b52; font-size: 12px; font-weight: 650; }
@@ -971,6 +974,9 @@ button.notification-item:hover { background: var(--hover-surface); }
 :root[data-theme="dark"] .password-field > button:hover { background: #26372e; color: #a8f0ca; }
 :root[data-theme="dark"] .login-error { border-color: #633833; background: #30201e; color: #ffaaa0; }
 :root[data-theme="dark"] .login-divider { color: #a0b2a8; }
+:root[data-theme="dark"] .customer-google-card { border-color: #344a3d; background: #18251e; }
+:root[data-theme="dark"] .customer-google-card .demo-label { color: #9dc9aa; }
+:root[data-theme="dark"] .google-login-hint { color: #a5b5aa; }
 :root[data-theme="dark"] .login-divider::before,
 :root[data-theme="dark"] .login-divider::after { background: #34443b; }
 :root[data-theme="dark"] .backend-login-note { border-color: #34443b; background: #18231e; }

@@ -1,4 +1,6 @@
 import { appConfig } from "../config/appConfig";
+import { apiEndpoints } from "../config/apiEndpoints";
+import { apiRequest } from "./apiClient";
 
 const STORAGE_KEY = "supermart.seed.stockActivity.v1";
 
@@ -16,9 +18,20 @@ function writeMovements(movements) {
 }
 
 export const stockService = {
-  list() {
-    if (!appConfig.useSeedData) return [];
+  list(params = {}) {
+    if (!appConfig.useSeedData) {
+      const query = new URLSearchParams(params).toString();
+      return apiRequest(`${apiEndpoints.inventory.transactions}${query ? `?${query}` : ""}`);
+    }
     return readMovements();
+  },
+
+  adjust({ productId, quantity, direction, note }) {
+    if (appConfig.useSeedData) return Promise.resolve(null);
+    return apiRequest(apiEndpoints.inventory.adjust, {
+      method: "POST",
+      body: { productId, quantity, direction, note },
+    });
   },
 
   record(movement) {

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowDownRight, ArrowLeftRight, ArrowRight, ArrowUpRight, Bell, CalendarDays, ChartNoAxesColumnIncreasing, ChevronDown, Clock3, Eye, EyeOff, LayoutDashboard, Leaf, LogOut, Menu, Moon, Package, Plus, RotateCcw, Search, Settings as SettingsIcon, ShieldCheck, ShoppingBasket, Sun, Tag, TrendingUp, UserRound, UsersRound, X } from "lucide-react";
 import { appConfig } from "./config/appConfig";
-import { registerCustomer, requestCustomerPasswordReset, signIn, signInCustomer, signInWithGoogle, signOut } from "./services/authService";
+import { getCurrentUser, registerCustomer, requestCustomerPasswordReset, signIn, signInCustomer, signInWithGoogle, signOut } from "./services/authService";
 import { productService } from "./services/productService";
 import { getProductPhoto, productPlaceholderUrl } from "./data/productPhotos";
 import { supplierService } from "./services/supplierService";
@@ -171,7 +171,7 @@ function App() {
   const [stockDirection, setStockDirection] = useState("in");
   const [stockError, setStockError] = useState("");
   const [stockSaving, setStockSaving] = useState(false);
-  const [stockActivity, setStockActivity] = useState(() => stockService.list());
+  const [stockActivity, setStockActivity] = useState(() => appConfig.useSeedData ? stockService.list() : []);
   const [supplierSearch, setSupplierSearch] = useState("");
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
   const [supplierEditingId, setSupplierEditingId] = useState(null);
@@ -274,6 +274,26 @@ function App() {
   }
 
   useEffect(() => {
+    if (appConfig.useSeedData) return undefined;
+    let active = true;
+    try { if (!sessionStorage.getItem("supermart.refreshToken.v1")) return undefined; } catch { return undefined; }
+    getCurrentUser().then(profile => {
+      if (!active || !profile) return;
+      if (profile.role === "ADMIN") {
+        setAuthenticated(true);
+        if (window.location.pathname === "/dashboard") setScreen("dashboard");
+      } else {
+        setDemoCustomer({ name: profile.name || profile.email, email: profile.email });
+        if (window.location.pathname === "/dashboard") {
+          window.history.replaceState({}, "", "/shop");
+          setScreen("store");
+        }
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     function handlePopState() {
       const route = routeForPath(window.location.pathname);
       setLoginRole(new URLSearchParams(window.location.search).get("role") === "customer" ? "customer" : "admin");
@@ -294,6 +314,9 @@ function App() {
 
   useEffect(() => {
     if (window.location.pathname === "/dashboard" && !authenticated) {
+      if (!appConfig.useSeedData) {
+        try { if (sessionStorage.getItem("supermart.refreshToken.v1")) return; } catch { /* continue to the sign-in route */ }
+      }
       window.history.replaceState({}, "", "/login");
     }
   }, [authenticated]);
@@ -338,6 +361,7 @@ function App() {
           setProducts(records);
           setProductsLoaded(true);
           if (appConfig.useSeedData) setStockActivity(stockService.list());
+          else stockService.list().then(rows => { if (active && Array.isArray(rows)) setStockActivity(rows); }).catch(() => {});
         }
       })
       .catch(error => {
@@ -745,12 +769,20 @@ function App() {
     }
     setStockSaving(true);
     try {
-      const updated = await productService.update(product.id, {
-        name: product.name,
-        category: product.category,
-        price: product.price,
-        quantity: product.quantity + (stockDirection === "in" ? quantity : -quantity)
-      });
+      let updated;
+      let savedMovement;
+      if (appConfig.useSeedData) {
+        updated = await productService.update(product.id, {
+          name: product.name,
+          category: product.category,
+          price: product.price,
+          quantity: product.quantity + (stockDirection === "in" ? quantity : -quantity)
+        });
+      } else {
+        const result = await stockService.adjust({ productId: product.id, quantity, direction: stockDirection, note: "Manual stock adjustment" });
+        updated = result.product;
+        savedMovement = { ...result.transaction, name: product.name };
+      }
       setProducts(current => current.map(item => item.id === product.id ? updated : item));
       const movement = {
         name: product.name,
@@ -764,7 +796,7 @@ function App() {
         stockService.record(movement);
         setStockActivity(stockService.list());
       } else {
-        setStockActivity(current => [{ id: `${Date.now()}-${product.id}`, ...movement }, ...current].slice(0, 50));
+        setStockActivity(current => [savedMovement, ...current].slice(0, 50));
       }
       setStockQuantity("");
     } catch (error) {
@@ -849,7 +881,7 @@ function App() {
         <section className="login-aside"><button className="login-back" onClick={() => navigate("/")}>&larr; <span>Back to home</span></button><a className="landing-brand" href="/"><span className="brand-mark"><Leaf size={18}/></span> SuperMart</a><ThemeToggle theme={theme} onToggle={toggleTheme}/><div className="login-aside-copy"><span className="eyebrow"><span className="eyebrow-dot"/> {isCustomer ? "EVERYDAY GROCERY SHOPPING" : "STORE MANAGEMENT"}</span><h1>{isCustomer ? <>Good things<br/>are <span>close by.</span></> : <>Good to see<br/>you <span>again.</span></>}</h1><p>{isCustomer ? "Sign in to explore your local store catalogue." : "Sign in to pick up where your store left off."}</p></div><div className="aside-bottom">{isCustomer ? "Fresh finds for the everyday." : "A clearer day starts with a clearer view."}</div></section>
         <section className="login-main"><div className="login-card">
           <div className="login-role-switch" role="group" aria-label="Choose sign-in type"><button type="button" className={!isCustomer ? "selected" : ""} onClick={() => { setLoginRole("admin"); setPassword(""); setCustomerConfirmPassword(""); setLoginError(""); setGoogleError(""); setLoginNotice(""); }}>Store team</button><button type="button" className={isCustomer ? "selected" : ""} onClick={() => { setLoginRole("customer"); setPassword(""); setLoginError(""); setGoogleError(""); setLoginNotice(""); }}>Customer</button></div>
-          <span className="login-kicker">{isCustomer ? appConfig.useSeedData ? "SHOPPER PREVIEW" : "CUSTOMER ACCOUNT" : "WELCOME BACK"}</span><h2>{isCustomer ? customerMode === "register" ? appConfig.useSeedData ? "Create a demo profile" : "Create your account" : "Welcome to your store" : "Sign in to SuperMart"}</h2><p className="login-intro">{isCustomer ? appConfig.useSeedData ? "Customer sign-in is a temporary local preview. Continue without creating an account." : "Sign in or register using your store's customer account service." : "Use your store team account to continue."}</p>
+          <span className="login-kicker">{isCustomer ? appConfig.googleClientId ? "GOOGLE CUSTOMER SIGN-IN" : appConfig.useSeedData ? "SHOPPER PREVIEW" : "CUSTOMER ACCOUNT" : "WELCOME BACK"}</span><h2>{isCustomer ? customerMode === "register" ? appConfig.useSeedData ? "Create a demo profile" : "Create your account" : "Welcome to your store" : "Sign in to SuperMart"}</h2><p className="login-intro">{isCustomer ? appConfig.googleClientId ? "Continue securely with your Google account." : appConfig.useSeedData ? "Customer sign-in is a temporary local preview. Continue without creating an account." : "Sign in or register using your store's customer account service." : "Use your store team account to continue."}</p>
           <form onSubmit={handleLogin} className="login-form">
             {isCustomer && customerMode === "register" && <><label htmlFor="customer-name">Your name</label><input id="customer-name" autoComplete="name" value={customerName} onChange={event => setCustomerName(event.target.value)} placeholder={appConfig.useSeedData ? "Name for this demo" : "Your name"} required/></>}
             <label htmlFor="login-email">{isCustomer ? "Email address" : "Email address"}</label><input id="login-email" type="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={event => setEmail(event.target.value)} required />
@@ -861,8 +893,8 @@ function App() {
             {loginNotice && <p className="login-notice" role="status">{loginNotice}</p>}
             <button className="login-submit" type="submit" disabled={loginLoading}>{loginLoading ? <><span className="button-spinner"/> Continuing...</> : isCustomer ? customerMode === "register" ? <>{appConfig.useSeedData ? "Create demo profile" : "Create account"} <ArrowRight size={16}/></> : <>Continue to shop <ArrowRight size={16}/></> : <>Sign in <ArrowRight size={16}/></>}</button>
           </form>
-          <div className="google-login-wrap"><span className="login-divider"><span>Or continue with Google</span></span>{appConfig.googleClientId ? <><div id="google-signin-button" aria-label="Sign in with Google"/>{googleLoading && <p className="login-notice" role="status">Signing in with Google…</p>}{googleError && <p className="login-error google-login-error" role="alert">{googleError}</p>}</> : <p className="backend-login-note">Google sign-in is not configured yet. Add VITE_GOOGLE_CLIENT_ID to supermarket-react/.env.local.</p>}</div>
-          {isCustomer ? <><div className={appConfig.useSeedData ? "demo-credentials customer-demo-note" : "backend-login-note"}><span className="demo-label">{appConfig.useSeedData ? "LOCAL DEMO ONLY" : "SECURE ACCOUNT"}</span><p>{appConfig.useSeedData ? "No customer account or password is created or sent to a server. Use a throwaway password; the profile is only for this local preview." : "Your password is sent directly to your configured backend over HTTPS and is never stored by this frontend."}</p></div><button className="login-mode-toggle" type="button" onClick={() => { setCustomerMode(customerMode === "register" ? "login" : "register"); setCustomerConfirmPassword(""); setLoginError(""); setLoginNotice(""); }}>{customerMode === "register" ? "Already have an account? Sign in" : appConfig.useSeedData ? "New shopper? Create a demo profile" : "New shopper? Create an account"}</button></> : <>{appConfig.useSeedData ? <div className="demo-credentials"><span className="demo-label">LOCAL ADMIN DEMO LOGIN</span><p><span>Email</span><code>admin@supermart.com</code></p><p><span>Password</span><code>Admin@123</code></p></div> : <p className="backend-login-note">Sign in using an account configured by your backend.</p>}<button className="login-mode-toggle" type="button" onClick={() => navigate("/login?role=customer")}>Shopping instead? Open customer preview</button></>}
+          {!isCustomer && <div className="google-login-wrap"><span className="login-divider"><span>Or continue with Google</span></span>{appConfig.googleClientId ? <><div id="google-signin-button" aria-label="Sign in with Google"/>{googleLoading && <p className="login-notice" role="status">Signing in with Google…</p>}{googleError && <p className="login-error google-login-error" role="alert">{googleError}</p>}</> : <p className="backend-login-note">Google sign-in is not configured yet. Add VITE_GOOGLE_CLIENT_ID to supermarket-react/.env.local.</p>}</div>}
+          {isCustomer ? <><div className="google-login-wrap customer-google-card"><span className="demo-label">{appConfig.googleClientId ? "SIGN IN WITH GOOGLE" : "GOOGLE SIGN-IN SETUP REQUIRED"}</span>{appConfig.googleClientId ? <><div id="google-signin-button" aria-label="Sign in with Google"/>{googleLoading && <p className="login-notice" role="status">Signing in with Google…</p>}{googleError && <p className="login-error google-login-error" role="alert">{googleError}</p>}<p className="google-login-hint">Your account and orders are saved by the store.</p></> : <p className="backend-login-note">Add the Google Web client ID to enable customer Google sign-in.</p>}</div><button className="login-mode-toggle" type="button" onClick={() => { setCustomerMode(customerMode === "register" ? "login" : "register"); setCustomerConfirmPassword(""); setLoginError(""); setLoginNotice(""); }}>{customerMode === "register" ? "Already have an account? Sign in" : appConfig.useSeedData ? "Use demo email login" : "Use email and password"}</button></> : <>{appConfig.useSeedData ? <div className="demo-credentials"><span className="demo-label">LOCAL ADMIN DEMO LOGIN</span><p><span>Email</span><code>admin@supermart.com</code></p><p><span>Password</span><code>Admin@123</code></p></div> : <p className="backend-login-note">Sign in using an account configured by your backend.</p>}<button className="login-mode-toggle" type="button" onClick={() => navigate("/login?role=customer")}>Shopping instead? Open customer preview</button></>}
           <button className="login-home-link" onClick={() => navigate("/")}>&larr; Back to welcome page</button>
         </div><div className="login-copyright">SUPERMART INVENTORY <span>&middot;</span> SIMPLE TOOLS FOR YOUR STORE</div></section>
       </motion.main></AnimatePresence>

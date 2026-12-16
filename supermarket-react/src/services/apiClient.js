@@ -1,6 +1,7 @@
 import { appConfig } from "../config/appConfig";
 
 let accessToken = null;
+const REFRESH_KEY = "supermart.refreshToken.v1";
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = "API_ERROR", endpoint = "" } = {}) {
@@ -17,7 +18,33 @@ export function setAccessToken(token) {
   accessToken = token || null;
 }
 
-export async function apiRequest(path, { method = "GET", body, headers = {}, signal } = {}) {
+export function setAuthTokens(access, refresh) {
+  setAccessToken(access);
+  if (refresh) sessionStorage.setItem(REFRESH_KEY, refresh);
+}
+
+export function clearAuthTokens() {
+  setAccessToken(null);
+  sessionStorage.removeItem(REFRESH_KEY);
+}
+
+async function refreshAccessToken() {
+  const refresh = sessionStorage.getItem(REFRESH_KEY);
+  if (!refresh) return false;
+  try {
+    const response = await fetch(`${appConfig.apiBaseUrl}/api/auth/token/refresh/`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh }),
+    });
+    if (!response.ok) { clearAuthTokens(); return false; }
+    const data = await response.json();
+    setAuthTokens(data.access, data.refresh || refresh);
+    return Boolean(data.access);
+  } catch {
+    return false;
+  }
+}
+
+export async function apiRequest(path, { method = "GET", body, headers = {}, signal, retryAuth = true } = {}) {
   const endpoint = `${appConfig.apiBaseUrl}${path}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), appConfig.apiTimeoutMs);
@@ -31,12 +58,19 @@ export async function apiRequest(path, { method = "GET", body, headers = {}, sig
   }
 
   try {
-    const response = await fetch(endpoint, {
+    let response = await fetch(endpoint, {
       method,
       headers: requestHeaders,
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
       signal: controller.signal,
     });
+    const refreshableAuthPath = path === "/api/auth/profile/" || path === "/api/auth/me/";
+    if (response.status === 401 && retryAuth && (!path.startsWith("/api/auth/") || refreshableAuthPath)) {
+      if (await refreshAccessToken()) {
+        if (accessToken) requestHeaders.set("Authorization", `Bearer ${accessToken}`);
+        response = await fetch(endpoint, { method, headers: requestHeaders, body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body), signal: controller.signal });
+      }
+    }
     if (response.status === 204) return null;
     const contentType = response.headers.get("content-type") || "";
     const payload = contentType.includes("application/json") ? await response.json() : await response.text();

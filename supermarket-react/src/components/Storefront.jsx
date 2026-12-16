@@ -5,6 +5,7 @@ import { productService } from "../services/productService";
 import { orderService } from "../services/orderService";
 import { categoryService } from "../services/categoryService";
 import { wishlistService } from "../services/wishlistService";
+import { cartService } from "../services/cartService";
 import { appConfig } from "../config/appConfig";
 import { getProductPhoto, productPlaceholderUrl } from "../data/productPhotos";
 import "./Storefront.css";
@@ -263,6 +264,7 @@ export default function Storefront({ theme, onToggleTheme, onAdminLogin, onCusto
   const [searchCategory, setSearchCategory] = useState('All groceries');
   const [catalogPage, setCatalogPage] = useState(1);
   const [cart, setCart] = useState(() => safeRead("supermart.customer.cart.v1", []));
+  const [cartSyncUser, setCartSyncUser] = useState("");
   const [wishlist, setWishlist] = useState(() => safeRead("supermart.customer.wishlist.v1", []));
   const [recentlyViewed, setRecentlyViewed] = useState(() => safeRead("supermart.customer.recent.v1", []));
   const [orders, setOrders] = useState(() => appConfig.useSeedData ? safeRead("supermart.customer.orders.v1", []) : []);
@@ -352,10 +354,37 @@ export default function Storefront({ theme, onToggleTheme, onAdminLogin, onCusto
   useEffect(() => {
     if (appConfig.useSeedData || !customerProfile) return undefined;
     let active = true;
+    cartService.list().then(items => {
+      if (active && Array.isArray(items)) {
+        setCart(items.map(item => ({ id: item.id, quantity: Number(item.quantity) })));
+        setCartSyncUser(customerProfile.email);
+      }
+    }).catch(error => { if (active) setToast(error.message); });
+    return () => { active = false; };
+  }, [customerProfile]);
+  useEffect(() => {
+    if (appConfig.useSeedData || !customerProfile || cartSyncUser !== customerProfile.email) return undefined;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        await cartService.clear();
+        for (const item of cart) {
+          if (!active) return;
+          await cartService.save({ id: item.id, quantity: item.quantity });
+        }
+      } catch (error) {
+        if (active) setToast(error.message);
+      }
+    }, 180);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [cart, cartSyncUser, customerProfile]);
+  useEffect(() => { if (appConfig.useSeedData) localStorage.setItem("supermart.customer.cart.v1", JSON.stringify(cart)); }, [cart]);
+  useEffect(() => {
+    if (appConfig.useSeedData || !customerProfile) return undefined;
+    let active = true;
     wishlistService.list().then(ids => { if (active && Array.isArray(ids)) setWishlist(ids); }).catch(() => {});
     return () => { active = false; };
   }, [customerProfile]);
-  useEffect(() => { localStorage.setItem("supermart.customer.cart.v1", JSON.stringify(cart)); }, [cart]);
   useEffect(() => { localStorage.setItem("supermart.customer.wishlist.v1", JSON.stringify(wishlist)); }, [wishlist]);
   useEffect(() => { localStorage.setItem("supermart.customer.recent.v1", JSON.stringify(recentlyViewed)); }, [recentlyViewed]);
   useEffect(() => { localStorage.setItem("supermart.customer.address.v1", address); }, [address]);
@@ -669,10 +698,10 @@ export default function Storefront({ theme, onToggleTheme, onAdminLogin, onCusto
             <AnimatePresence>
               {accountOpen && (
                 <motion.div className="account-popover" initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-                  <strong>{customerProfile ? `Demo shopper · ${customerProfile.name}` : "Shopping as a guest"}</strong>
-                  <p>{customerProfile ? `${customerProfile.email} · local preview profile only.` : appConfig.useSeedData ? "Browse as a guest; demo orders stay on this browser." : "Sign in to view your orders and account."}</p>
+                  <strong>{customerProfile ? `${appConfig.useSeedData ? "Demo shopper" : "Customer account"} · ${customerProfile.name}` : "Shopping as a guest"}</strong>
+                  <p>{customerProfile ? customerProfile.email : appConfig.useSeedData ? "Browse as a guest; demo orders stay on this browser." : "Sign in to view your orders and account."}</p>
                   <button onClick={() => { setAccountOpen(false); setPage("orders"); }}>{appConfig.useSeedData ? "View demo orders" : "View orders"} <ArrowRight size={14}/></button>
-                  {customerProfile && <button onClick={onCustomerSignOut}>Exit demo profile <ArrowRight size={14}/></button>}
+                  {customerProfile && <button onClick={onCustomerSignOut}>{appConfig.useSeedData ? "Exit demo profile" : "Sign out"} <ArrowRight size={14}/></button>}
                   {!customerProfile && <button onClick={() => { setAccountOpen(false); onCustomerLogin(); }}>{appConfig.useSeedData ? "Customer demo sign in" : "Customer sign in"} <ArrowRight size={14}/></button>}
                   <button onClick={() => { setAccountOpen(false); onAdminLogin(); }}>Store team sign in <ArrowRight size={14}/></button>
                 </motion.div>

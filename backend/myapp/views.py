@@ -19,9 +19,9 @@ from rest_framework import viewsets
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import GoogleAccount, Order, Product, WishlistItem
+from .models import CartItem, Category, Customer, GoogleAccount, InventoryTransaction, Order, OrderItem, Product, UserProfile, WishlistItem
 from .serializers import (CheckoutSerializer, GoogleLoginSerializer, LogoutSerializer, OrderSerializer,
-                          ProductSerializer, RefreshSerializer, WishlistSerializer)
+                          ProductSerializer, RefreshSerializer, WishlistSerializer, CategorySerializer)
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -61,7 +61,8 @@ class ProductViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
             return [permissions.AllowAny()]
-        return [permissions.IsAuthenticated()]
+        from .business_views import IsStoreAdmin
+        return [IsStoreAdmin()]
 
 
 class CategoryListView(APIView):
@@ -69,15 +70,66 @@ class CategoryListView(APIView):
 
     def get(self, request):
         from django.utils.text import slugify
-        rows = Product.objects.values_list('category', flat=True).distinct().order_by('category')
-        return Response([{'name': name, 'slug': slugify(name), 'count': Product.objects.filter(category=name).count()} for name in rows])
+        counts = {row['category']: row['count'] for row in Product.objects.values('category').annotate(count=models.Count('id')).order_by('category')}
+        categories = {item.name: {'name': item.name, 'slug': item.slug, 'count': counts.pop(item.name, 0)} for item in Category.objects.filter(is_active=True).order_by('name')}
+        categories.update({name: {'name': name, 'slug': slugify(name), 'count': count} for name, count in counts.items()})
+        return Response(list(categories.values()))
+
+    def post(self, request):
+        from .business_views import IsStoreAdmin
+        if not IsStoreAdmin().has_permission(request, self):
+            return Response({'detail': 'Administrator access is required.'}, status=status.HTTP_403_FORBIDDEN)
+        serializer = CategorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+class CategoryDetailView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def _category(self, request, pk):
+        from .business_views import IsStoreAdmin
+        if request.method in ('PATCH', 'PUT', 'DELETE') and not IsStoreAdmin().has_permission(request, self):
+            return None, Response({'detail': 'Administrator access is required.'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            return Category.objects.get(pk=pk), None
+        except Category.DoesNotExist:
+            return None, Response({'detail': 'Category not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    def get(self, request, pk):
+        category, error = self._category(request, pk)
+        return error or Response(CategorySerializer(category).data)
+
+    def patch(self, request, pk):
+        category, error = self._category(request, pk)
+        if error: return error
+        serializer = CategorySerializer(category, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def put(self, request, pk):
+        category, error = self._category(request, pk)
+        if error: return error
+        serializer = CategorySerializer(category, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def delete(self, request, pk):
+        category, error = self._category(request, pk)
+        if error: return error
+        category.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class OrderListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        return Response(OrderSerializer(Order.objects.filter(user=request.user), many=True).data)
+        queryset = Order.objects.all() if request.user.is_staff or getattr(getattr(request.user, 'profile', None), 'role', '') == UserProfile.ADMIN else Order.objects.filter(user=request.user)
+        return Response(OrderSerializer(queryset, many=True).data)
 
     def post(self, request):
         incoming = CheckoutSerializer(data=request.data)
@@ -115,6 +167,12 @@ class OrderListCreateView(APIView):
                     payment_method='cash_on_delivery', coupon_code=code, subtotal=subtotal, discount=discount,
                     delivery_fee=delivery, total=total, items=lines,
                 )
+                for line in lines:
+                    product = products[line['id']]
+                    OrderItem.objects.create(order=order, product=product, product_name=line['name'], unit_price=product.price, quantity=line['quantity'])
+                    InventoryTransaction.objects.create(product=product, transaction_type=InventoryTransaction.OUT,
+                        quantity=line['quantity'], user=request.user, remarks=f'Order {order.order_number}', order=order)
+                CartItem.objects.filter(cart__user=request.user, product_id__in=quantities).delete()
         except DatabaseError:
             logger.exception('Unable to place order')
             return Response({'detail': 'The order could not be saved. Please retry.'}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -125,16 +183,31 @@ class OrderDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def patch(self, request, pk):
-        try: order = Order.objects.get(pk=pk, user=request.user)
-        except Order.DoesNotExist: return Response({'detail': 'Order not found.'}, status=status.HTTP_404_NOT_FOUND)
-        if request.data.get('status') != 'Cancelled':
-            return Response({'detail': 'Customers may only cancel an order.'}, status=status.HTTP_400_BAD_REQUEST)
-        if order.status != 'Placed':
-            return Response({'detail': 'This order can no longer be cancelled.'}, status=status.HTTP_409_CONFLICT)
+        is_admin = request.user.is_staff or getattr(getattr(request.user, 'profile', None), 'role', '') == UserProfile.ADMIN
         with transaction.atomic():
-            for line in order.items:
-                Product.objects.select_for_update().filter(pk=line['id']).update(quantity=models.F('quantity') + line['quantity'])
-            order.status = 'Cancelled'
+            try:
+                order_query = Order.objects.select_for_update()
+                order = order_query.get(pk=pk) if is_admin else order_query.get(pk=pk, user=request.user)
+            except Order.DoesNotExist:
+                return Response({'detail': 'Order not found.'}, status=status.HTTP_404_NOT_FOUND)
+            next_status = request.data.get('status')
+            allowed = dict(Order.STATUS_CHOICES)
+            if not is_admin and next_status != 'Cancelled':
+                return Response({'detail': 'Customers may only cancel an order.'}, status=status.HTTP_403_FORBIDDEN)
+            if next_status not in allowed:
+                return Response({'detail': 'Unsupported order status.'}, status=status.HTTP_400_BAD_REQUEST)
+            if order.status in ('Cancelled', 'Delivered') or (not is_admin and order.status not in ('Pending', 'Confirmed')):
+                return Response({'detail': 'This order can no longer be changed.'}, status=status.HTTP_409_CONFLICT)
+            if next_status == 'Cancelled':
+                if order.line_items.exists():
+                    for line in order.line_items.select_related('product'):
+                        Product.objects.filter(pk=line.product_id).update(quantity=models.F('quantity') + line.quantity)
+                        InventoryTransaction.objects.create(product=line.product, transaction_type=InventoryTransaction.IN,
+                            quantity=line.quantity, user=request.user, remarks=f'Cancellation {order.order_number}', order=order)
+                else:
+                    for line in order.items:
+                        Product.objects.filter(pk=line['id']).update(quantity=models.F('quantity') + line['quantity'])
+            order.status = next_status
             order.save(update_fields=['status'])
         return Response(OrderSerializer(order).data)
 
@@ -221,6 +294,8 @@ class GoogleLoginView(APIView):
                         full_name=claims.get('name', '')[:255], given_name=claims.get('given_name', '')[:150],
                         family_name=claims.get('family_name', '')[:150], picture_url=claims.get('picture', '')[:2048],
                     )
+                UserProfile.objects.get_or_create(user=user, defaults={'role': UserProfile.CUSTOMER})
+                Customer.objects.get_or_create(user=user)
         except IntegrityError:
             # Concurrent first logins may race on the unique subject/email constraints.
             account = GoogleAccount.objects.select_related('user').filter(subject=subject).first()
@@ -229,9 +304,12 @@ class GoogleLoginView(APIView):
             user = account.user
 
         refresh = RefreshToken.for_user(user)
+        UserProfile.objects.get_or_create(user=user, defaults={'role': UserProfile.CUSTOMER})
+        Customer.objects.get_or_create(user=user)
         return Response({
             'access': str(refresh.access_token), 'refresh': str(refresh),
-            'user': {'id': user.pk, 'email': user.email, 'name': claims.get('name', '')},
+            'accessToken': str(refresh.access_token), 'refreshToken': str(refresh),
+            'user': {'id': user.pk, 'email': user.email, 'name': claims.get('name', ''), 'role': UserProfile.CUSTOMER},
         }, status=status.HTTP_200_OK)
 
 
@@ -278,8 +356,22 @@ class MeView(APIView):
 
     def get(self, request):
         account = getattr(request.user, 'google_account', None)
+        profile, _ = UserProfile.objects.get_or_create(user=request.user, defaults={'role': UserProfile.ADMIN if request.user.is_staff else UserProfile.CUSTOMER})
         return Response({'id': request.user.pk, 'email': request.user.email,
-                         'name': account.full_name if account else request.user.get_full_name()})
+                         'name': account.full_name if account else request.user.get_full_name(),
+                         'firstName': request.user.first_name, 'lastName': request.user.last_name,
+                         'phone': getattr(getattr(request.user, 'customer_record', None), 'phone', ''), 'role': profile.role})
+
+    def patch(self, request):
+        user = request.user
+        if 'firstName' in request.data: user.first_name = str(request.data['firstName']).strip()[:150]
+        if 'lastName' in request.data: user.last_name = str(request.data['lastName']).strip()[:150]
+        user.save(update_fields=['first_name', 'last_name'])
+        if 'phone' in request.data:
+            customer, _ = Customer.objects.get_or_create(user=user)
+            customer.phone = str(request.data['phone']).strip()[:30]
+            customer.save(update_fields=['phone', 'updated_at'])
+        return self.get(request)
 
 
 class TokenVerifyView(APIView):

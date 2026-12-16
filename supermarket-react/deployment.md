@@ -73,34 +73,31 @@ Copy `.env.example` to `.env.local` for local development:
 
 | Variable | Purpose | Example |
 | --- | --- | --- |
-| `VITE_API_BASE_URL` | Public backend API origin and base path, without a trailing slash | `http://localhost:8000/api` |
-| `VITE_ENABLE_SEED_DATA` | Exact string `true` selects local sample data; `false` selects HTTP services | `true` |
+| `VITE_API_BASE_URL` | Public backend API origin and base path, without a trailing slash | `http://localhost:8000/api` locally; `https://<your-api-host>/api` on Vercel |
+| `VITE_ENABLE_SEED_DATA` | Exact string `true` selects local sample data; `false` selects HTTP services | `false` |
 | `VITE_API_TIMEOUT_MS` | Request timeout in milliseconds | `10000` |
 
 Vite embeds `VITE_*` values in browser code. Put only public configuration here. Never put passwords, private keys, database credentials, or server secrets in these variables. After changing environment variables, restart Vite and rebuild. Set these values under Vercel Project Settings → Environment Variables for each environment.
 
 ## 8. Seed data enable/disable instructions
 
-- **Seed/demo mode:** set `VITE_ENABLE_SEED_DATA=true`. Product records are in `src/data/products.js`; CRUD changes are stored in browser `localStorage` for this browser profile. Reset demo records by clearing the `supermart.seed.products.v1` localStorage key. These changes are local demo data, not backend persistence.
-- **Backend mode:** set `VITE_ENABLE_SEED_DATA=false` and configure `VITE_API_BASE_URL`. No fallback seed records are shown if the API returns an empty list or fails. The dashboard displays a retryable error on API failure.
-- The committed `.env.example` selects seed mode for a simple first run. Set the same value in Vercel to have the deployed preview use sample data.
+- **Seed/demo mode:** set `VITE_ENABLE_SEED_DATA=true` only when intentionally previewing local sample data. Product CRUD and demo storefront data are browser-local and are not persisted to MySQL.
+- **Backend mode:** set `VITE_ENABLE_SEED_DATA=false` and configure `VITE_API_BASE_URL` to a publicly reachable Django API. A Vercel site cannot reach `localhost` on your development computer. Use the HTTPS URL of the deployed backend, ending in `/api`.
+- Set both variables in Vercel Project Settings for Production and Preview, then redeploy. For a real storefront, never set the Vercel seed flag to `true`.
+- The committed `.env.example` keeps local development in backend mode by default. Use `true` only to opt into the local demo.
 
 ## 9. API backend configuration
 
 The base URL is in `src/config/appConfig.js`; endpoint paths are in `src/config/apiEndpoints.js`; request handling is in `src/services/apiClient.js`. UI components call `productService` or `authService`, not fetch URLs.
 
-The current expected backend contract is:
+The existing Django backend provides the API contract used by this frontend:
 
-- `POST /auth/login` with `{ "email": "...", "password": "..." }`. Return JSON containing an optional `accessToken` and user data. If returning a bearer token, it is held in memory and sent as `Authorization: Bearer ...`; refreshing the page requires signing in again. Prefer a same-site, `httpOnly`, `Secure`, `SameSite` cookie session in a production backend.
-- `GET /products` returns a JSON array of `{ id, name, category, price, quantity }`.
-- `POST /products` accepts `{ name, category, price, quantity }` and returns the created product.
-- `PUT /products/:id` accepts those product fields and returns the updated product.
-- `DELETE /products/:id` returns success (204 is supported).
-- `GET /suppliers` returns a JSON array of `{ id, name, category, contact, email, phone, status }`.
-- Return JSON errors as `{ "message": "Human-readable explanation" }`; use HTTP 401 for expired/invalid sessions.
-- Configure backend CORS to allow the exact Vercel production and preview origins, and allow `Authorization` and `Content-Type` headers as applicable. The browser cannot fix a server CORS policy.
+- `POST /auth/register/`, `POST /auth/login/`, `POST /auth/google/`, `POST /auth/logout/`, `POST /auth/token/refresh/`, and `GET/PATCH /auth/profile/` use the Django JWT contract. The refresh token is held in `sessionStorage`; protected requests refresh access tokens and restore the profile after page reload.
+- Product, category, supplier, inventory, customer, cart, wishlist, order, dashboard, and report services use the corresponding `/api/.../` endpoints in `src/config/apiEndpoints.js`.
+- Product list responses are paginated as `{ count, next, previous, results }`; the product service unwraps `results`. Uploads use `FormData`. HTTP errors are rendered in the existing UI.
+- Configure Django CORS to allow the exact Vercel production origin and any preview origins you use. `CORS_ALLOWED_ORIGINS` must contain the scheme and hostname, with no path. The browser cannot override a server CORS rejection.
 
-The shared API client sets JSON headers, leaves `FormData` boundaries to the browser, applies request timeouts, handles JSON/text responses, and presents network/HTTP errors in the UI. Add future endpoint paths in `apiEndpoints.js` and service methods alongside the existing ones. Supplier create/edit/delete is supported in seed mode and stored in browser `localStorage`; API mode remains read-only until the backend provides supplier write endpoints.
+The shared API client sets JSON headers, leaves `FormData` boundaries to the browser, applies request timeouts, handles JSON/text responses, refreshes JWT access tokens, and presents network/HTTP errors in the UI. Seed mode is explicitly opt-in; when backend mode is selected, the application does not fall back to fake products or orders.
 
 ## 10. Production build instructions
 
@@ -194,9 +191,9 @@ git commit -m "Update frontend functionality"
 git push origin main
 ```
 
-## 23. How to configure a future backend
+## 23. Connect the Vercel frontend to Django
 
-Deploy an API that implements section 9, configure its CORS policy for the Vercel origins, set `VITE_ENABLE_SEED_DATA=false` and `VITE_API_BASE_URL` in Vercel, then redeploy. Extend `apiEndpoints.js` and the service layer when adding resources. Do not put backend secrets in Vite variables. The current demo login is not production authentication; production access control and secure session cookies must be provided by the backend.
+The Django project is in the sibling `backend/` folder in the development workspace. Vercel deploys only this static React app, so the Django API and MySQL database must also be hosted on a publicly reachable service. After deploying Django, set `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and `FRONTEND_URL` on the backend. Then set `VITE_ENABLE_SEED_DATA=false` and `VITE_API_BASE_URL=https://<public-api-host>/api` in Vercel and redeploy. Keep database credentials and Google client secrets on the backend; never add them to Vite `VITE_*` values. Until the public API URL is configured, the Vercel build cannot authenticate against the local Django server.
 
 ## 24. Rollback instructions
 
@@ -208,20 +205,20 @@ In Vercel **Project → Deployments**, select a previously successful Production
 - Run `npm ci`, `npm run lint`, `npm run build`, and `npm audit` during changes.
 - Review Vercel build output and browser errors after releases.
 - Keep API origins, CORS rules, and environment scopes aligned.
-- Use a real backend identity provider and secure cookie-based sessions before storing business data.
+- Keep database credentials and Django secrets on the backend; Vite environment values are public.
 - Monitor backend availability and set appropriate backups and data retention on the backend.
 
 ## Audit findings and deployment status
 
 - **Framework and routing:** React 19 + Vite 8 SPA. Client routes include `/` and `/shop` for the customer storefront, `/about` for the inventory introduction page, `/login`, and `/dashboard`; dashboard navigation includes Dashboard, Products, low-stock management, Suppliers, and Reports. A custom in-app 404 catches unknown paths. Vercel rewrite supports direct requests and refresh.
 - **Languages and styling:** JavaScript/JSX, CSS, HTML. No UI or routing framework.
-- **API and environment:** No API existed in the original application. A centralized fetch client, endpoint map, auth/product services, and `.env.example` now support future backend integration.
-- **Authentication:** Original demo-only front-end credential check was moved into the seed auth service. Seed credentials remain client-visible by design. This must not be treated as secure authentication.
-- **Database and integrations:** No database or third-party service. Seed CRUD is browser-local only.
+- **API and environment:** The current frontend has centralized API services for the sibling Django REST API. Production requires a public backend URL and seed mode disabled in Vercel.
+- **Authentication:** Backend mode uses Django JWT authentication for customer and admin accounts. Seed mode is only a local browser demo.
+- **Database and integrations:** The sibling backend is configured for MySQL. Vercel serves static frontend assets and does not host Django or MySQL.
 - **Deployment:** Vite static output; no SSR or server routes. `vercel.json` provides the SPA rewrite.
 - **Dependencies:** Versions in lockfile resolve successfully. `npm audit --offline --audit-level=moderate` reported 0 vulnerabilities. No package upgrades or additions were required for the implementation.
 - **Quality checks run:** `npm run lint` and `npm run build` both pass. `npm audit --offline` passes. Browser automation is not configured in this repository; interactions are described in section 18 for manual verification.
-- **Customer-commerce limits:** Customer cart, wishlist, demo orders, and demo delivery details are stored only in the current browser. The checkout is explicitly a preview: no payment or order is sent, and inventory is not decremented. Customer sign-in, saved addresses, order history across devices, category/offer management, and payment require backend endpoints and customer identity support. Categories without products in the connected inventory appear as coming soon.
-- **Remaining integration work:** A real API, production authentication/session behavior, customer order and payment APIs, backend CORS, and real-data testing require the user's backend service and credentials. Until then, deploy with seed mode enabled and treat checkout as a demo.
+- **Customer-commerce limits:** Payment remains cash-on-delivery/demo only. Real orders and stock updates require a reachable backend; seed mode keeps data only in the current browser.
+- **Remaining deployment work:** Deploy the backend and MySQL on a public service, configure CORS for the Vercel origin, set the Vercel API URL and disable seed mode, then redeploy. A local MySQL server cannot serve Vercel visitors.
 
-**Assessment: READY WITH MINOR WARNINGS** for Vercel as a seed-data frontend. A production business deployment that handles real inventory requires a backend and real authentication first.
+**Deployment status:** The frontend source supports backend mode, but Vercel needs the public Django API URL and a new deployment before the demo login is replaced by customer account sign-in.

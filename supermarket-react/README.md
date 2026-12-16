@@ -11,4 +11,4 @@ npm.cmd ci
 npm.cmd start
 ```
 
-Open the local URL printed by Vite. Seed data is enabled in `.env.local` by default. Demo login: `admin@supermart.com` / `Admin@123`.
+Open the local URL printed by Vite. Backend mode is selected by default; start the Django API from the sibling `backend/` folder and use the API URL in `.env.local`. Set `VITE_ENABLE_SEED_DATA=true` only when you want a browser-only demo. For Vercel, configure a public HTTPS Django API URL; `localhost` only works on your own computer.

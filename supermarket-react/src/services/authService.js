@@ -1,6 +1,11 @@
 import { appConfig } from "../config/appConfig";
 import { apiEndpoints } from "../config/apiEndpoints";
-import { apiRequest, setAccessToken } from "./apiClient";
+import { apiRequest, clearAuthTokens, setAuthTokens } from "./apiClient";
+
+function saveTokens(result) {
+  if (result?.accessToken || result?.access) setAuthTokens(result.accessToken || result.access, result.refreshToken || result.refresh);
+  return result;
+}
 
 export async function signIn(email, password) {
   if (appConfig.useSeedData) {
@@ -10,15 +15,12 @@ export async function signIn(email, password) {
     return { user: { name: "Admin", email: "admin@supermart.com" }, demo: true };
   }
 
-  const result = await apiRequest(apiEndpoints.auth.login, { method: "POST", body: { email, password } });
-  if (result?.accessToken) setAccessToken(result.accessToken);
-  return result;
+  return saveTokens(await apiRequest(apiEndpoints.auth.login, { method: "POST", body: { email, password, role: "admin" } }));
 }
 
 export async function signInWithGoogle(credential) {
   const result = await apiRequest(apiEndpoints.auth.google, { method: "POST", body: { credential } });
-  if (result?.access) setAccessToken(result.access);
-  return result;
+  return saveTokens(result);
 }
 
 export async function signInCustomer(email, password) {
@@ -31,8 +33,7 @@ export async function signInCustomer(email, password) {
     method: "POST",
     body: { email: email.trim(), password, role: "customer" },
   });
-  if (result?.accessToken) setAccessToken(result.accessToken);
-  return result;
+  return saveTokens(result);
 }
 
 export async function registerCustomer({ name, email, password }) {
@@ -45,8 +46,7 @@ export async function registerCustomer({ name, email, password }) {
     method: "POST",
     body: { name: name.trim(), email: email.trim(), password, role: "customer" },
   });
-  if (result?.accessToken) setAccessToken(result.accessToken);
-  return result;
+  return saveTokens(result);
 }
 
 export async function requestCustomerPasswordReset(email) {
@@ -55,6 +55,16 @@ export async function requestCustomerPasswordReset(email) {
   return result?.message || "If that account exists, password reset instructions have been sent.";
 }
 
-export function signOut() {
-  setAccessToken(null);
+export async function getCurrentUser() {
+  if (appConfig.useSeedData) return null;
+  return apiRequest(apiEndpoints.auth.profile);
+}
+
+export async function signOut() {
+  const refreshToken = sessionStorage.getItem("supermart.refreshToken.v1");
+  try {
+    if (refreshToken) await apiRequest(apiEndpoints.auth.logout, { method: "POST", body: { refresh: refreshToken } });
+  } finally {
+    clearAuthTokens();
+  }
 }
