@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci --prefix supermarket-react",
+  "buildCommand": "npm run build --prefix supermarket-react",
+  "outputDirectory": "supermarket-react/dist",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/"
+    }
+  ]
+}
